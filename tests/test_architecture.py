@@ -217,6 +217,18 @@ class ExcelStyleRules(unittest.TestCase):
         self.assertEqual(offenders(rule), [], 'Use exporter.version_label(meta).')
 
 
+class ConfigurationRules(unittest.TestCase):
+    """ADR-010: the release version has one source (server.VERSION)."""
+
+    def test_committed_app_bundle_matches_server_version(self):
+        import plistlib
+        import server
+        with open(ROOT / '打包' / '融侨学迹.app' / 'Contents' / 'Info.plist', 'rb') as fh:
+            plist = plistlib.load(fh)
+        self.assertEqual({plist['CFBundleShortVersionString'], plist['CFBundleVersion']}, {server.VERSION})
+        self.assertTrue(server.Handler.server_version.endswith(server.VERSION))
+
+
 class CrossLanguageContracts(unittest.TestCase):
     """ADR-005: rules that must exist in both Python and the browser are pinned to each other."""
 

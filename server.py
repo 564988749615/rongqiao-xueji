@@ -20,6 +20,7 @@ import uuid
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / 'web'
 VERSION = '1.1.0'
+DEFAULT_PORT = 8877
 MAX_REQUEST = 32 * 1024 * 1024
 sys.path.insert(0, str(ROOT / '.runtime'))
 
@@ -1089,7 +1090,7 @@ def post_s3_delete(req):
 # ================================================================ server
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = 'RongqiaoXueji/1.1'
+    server_version = f'RongqiaoXueji/{VERSION}'
 
     def log_message(self, fmt, *args):
         # Request paths only; never log uploaded records or passwords.
@@ -1191,7 +1192,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--port', type=int, default=8877)
+    parser.add_argument('--port', type=int, default=DEFAULT_PORT)
     parser.add_argument('--no-open', action='store_true')
     parser.add_argument('--page', choices=['', 'quick.html', 'leader.html'], default='')
     args = parser.parse_args()

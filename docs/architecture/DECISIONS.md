@@ -123,3 +123,9 @@ CSV 解码与 xlsx 打开。行为分裂：只有两条路径支持加密文件�
 **决策**：`store._OLDEST_FIRST` / `_NEWEST_FIRST`（日期 → 保存时间 → 保存顺序 `rowid`）是唯一顺序；`history` 保持传入顺序。
 
 **防回归**：`ExamOrderTests`；排序 SQL 只在 store.py（`LayeringRules.test_sql_only_in_store`）。
+
+## ADR-010 版本号单一来源（已采纳）
+
+`server.VERSION` 为唯一版本号：HTTP `Server` 头由其派生；`打包/build_mac_app.sh` 生成 Info.plist 时从 server.py 读取；
+仓库内的 `融侨学迹.app/Contents/Info.plist` 由 `ConfigurationRules` 钉住。默认端口为 `server.DEFAULT_PORT`
+（文档与启动脚本中的 8877 是面向用户的说明，非配置来源）。
