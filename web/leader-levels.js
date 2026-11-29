@@ -501,35 +501,35 @@
     const tiers = lp.tiers || [];
     const doc = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <title>${e(m.grade)} ${e(m.class)}班 · ${e(item.subject)}分层教学分组单</title>
-<style>
+<style>${Z.designTokensCSS()}
   @page { size: A4 portrait; margin: 12mm; }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: "PingFang SC","Microsoft YaHei",sans-serif; color: #1e192b; background: #edeaf4; font-size: 11px; line-height: 1.5; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .print-bar { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; padding: 10px 20px; background: #261e38; color: #fff; font-size: 13px; }
-  .print-bar button { background: #6f4eb8; color: #fff; border: 0; border-radius: 6px; padding: 7px 16px; font-size: 13px; font-weight: 600; cursor: pointer; }
-  .sheet { width: 210mm; min-height: 297mm; margin: 18px auto; background: #fff; padding: 12mm 13mm; box-shadow: 0 8px 28px rgba(34,24,60,.16); }
-  .head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #6f4eb8; padding-bottom: 8px; margin-bottom: 12px; }
+  body { margin: 0; font-family: "PingFang SC","Microsoft YaHei",sans-serif; color: var(--control-dark-hover); background: var(--nav-active); font-size: 11px; line-height: 1.5; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .print-bar { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; padding: 10px 20px; background: var(--print-control-dark-1); color: var(--ink-inverse); font-size: 13px; }
+  .print-bar button { background: var(--primary); color: var(--ink-inverse); border: 0; border-radius: 6px; padding: 7px 16px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .sheet { width: 210mm; min-height: 297mm; margin: 18px auto; background: var(--surface); padding: 12mm 13mm; box-shadow: 0 8px 28px rgb(var(--print-shadow-rgb) / .16); }
+  .head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid var(--primary); padding-bottom: 8px; margin-bottom: 12px; }
   .head h1 { margin: 2px 0 0; font-size: 18px; }
-  .brand { font-size: 10px; color: #6f4eb8; font-weight: 650; }
-  .meta { text-align: right; font-size: 10.5px; color: #5f5672; }
+  .brand { font-size: 10px; color: var(--primary); font-weight: 650; }
+  .meta { text-align: right; font-size: 10.5px; color: var(--print-muted-2); }
   .strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
-  .kpi { border: 1px solid #d9d1e8; border-radius: 6px; padding: 7px 10px; background: #faf8fd; }
-  .kpi small { display: block; font-size: 10px; color: #675e78; }
-  .kpi strong { font-size: 16px; color: #3c2869; }
-  .claim { border: 1px solid #e6c68a; background: #fef9ee; border-radius: 6px; padding: 9px 12px; margin-bottom: 12px; }
-  .claim strong { display: block; color: #8c5a12; margin-bottom: 4px; }
+  .kpi { border: 1px solid var(--tpl-group-row); border-radius: 6px; padding: 7px 10px; background: var(--prompt-surface); }
+  .kpi small { display: block; font-size: 10px; color: var(--print-muted-3); }
+  .kpi strong { font-size: 16px; color: var(--print-anchor-3); }
+  .claim { border: 1px solid var(--print-warn-border-1); background: var(--warn-bg); border-radius: 6px; padding: 9px 12px; margin-bottom: 12px; }
+  .claim strong { display: block; color: var(--print-warn-2); margin-bottom: 4px; }
   .groups { display: grid; gap: 10px; }
-  .grp { border: 1px solid #d9d1e8; border-radius: 6px; padding: 10px 12px; break-inside: avoid; }
+  .grp { border: 1px solid var(--tpl-group-row); border-radius: 6px; padding: 10px 12px; break-inside: avoid; }
   .grp-h { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
-  .grp-h strong { font-size: 13px; color: #36255c; }
-  .grp-hint { font-size: 10.5px; color: #6c627e; margin: 0 0 8px; }
+  .grp-h strong { font-size: 13px; color: var(--print-anchor-1); }
+  .grp-hint { font-size: 10.5px; color: var(--print-placeholder-2); margin: 0 0 8px; }
   .names { display: flex; flex-wrap: wrap; gap: 6px; }
-  .names span { display: inline-block; padding: 2px 9px; border-radius: 4px; border: 1px solid #dfd7ee; background: #faf8fd; font-size: 11.5px; font-weight: 550; }
-  .foot { margin-top: 14px; font-size: 10px; color: #786e8a; border-top: 1px dashed #d4cbe4; padding-top: 8px; }
+  .names span { display: inline-block; padding: 2px 9px; border-radius: 4px; border: 1px solid var(--tpl-group-row); background: var(--prompt-surface); font-size: 11.5px; font-weight: 550; }
+  .foot { margin-top: 14px; font-size: 10px; color: var(--print-placeholder-12); border-top: 1px dashed var(--print-tpl-group-row-4); padding-top: 8px; }
   .print-bar-actions { display: flex; align-items: center; gap: 12px; }
-  .bw-toggle { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #e5dff2; cursor: pointer; user-select: none; }
+  .bw-toggle { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--tpl-group-row); cursor: pointer; user-select: none; }
   body.bw-preview .sheet { filter: grayscale(100%) contrast(1.08); }
-  @media print { body { background: #fff; } .print-bar { display: none; } .sheet { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; filter: none !important; } }
+  @media print { body { background: var(--surface); } .print-bar { display: none; } .sheet { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; filter: none !important; } }
 </style></head>
 <body>
   <div class="print-bar"><span>${e(m.grade)} ${e(m.class)}班 · ${e(item.subject)}分层教学分组单</span><div class="print-bar-actions"><label class="bw-toggle"><input type="checkbox" onchange="document.body.classList.toggle('bw-preview',this.checked)">黑白打印预览</label><button onclick="window.print()">打印 / 另存为 PDF</button></div></div>

@@ -96,6 +96,26 @@
     downloadBlob(new Blob(['\ufeff' + content], { type: 'text/csv;charset=utf-8' }), filename || `${table.title}.csv`);
     notice(`已下载 ${table.rows.length} 行数据。`);
   }
+  // Print windows and offline files are standalone documents: they embed the design tokens of the page's
+  // common.css (the single colour source) as a :root block so their CSS and SVG can use var(--token).
+  let tokensCSS = null;
+  function designTokensCSS() {
+    if (tokensCSS) return tokensCSS;
+    for (const sheet of document.styleSheets || []) {
+      if (!String(sheet.href || '').endsWith('/common.css')) continue;
+      for (const rule of sheet.cssRules || []) {
+        if (rule.selectorText !== ':root') continue;
+        const decls = [];
+        for (let i = 0; i < rule.style.length; i += 1) {
+          const name = rule.style[i];
+          if (name.startsWith('--')) decls.push(`${name}:${rule.style.getPropertyValue(name).trim()}`);
+        }
+        tokensCSS = `:root{${decls.join(';')}}`;
+        return tokensCSS;
+      }
+    }
+    throw new Error('设计令牌未加载（common.css），无法生成打印文档。');
+  }
   // Shell shared by every print preview: open a window, write the complete document, report blocked pop-ups.
   function openPrintDocument(html, features = '') {
     const win = window.open('', '_blank', features);
@@ -152,40 +172,40 @@
       }
       return raw;
     };
-    return openPrintDocument(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${escape(title)} · 融侨学迹</title><style>
+    return openPrintDocument(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${escape(title)} · 融侨学迹</title><style>${designTokensCSS()}
       *{box-sizing:border-box}
-      body{margin:0;background:#eae8f2;color:#1e1b2e;font:11.5px/1.48 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-      .controls{position:sticky;top:0;z-index:20;background:#ffffff;border-bottom:1px solid #d9d4e5;padding:10px 24px;display:flex;align-items:center;justify-content:space-between;gap:14px;box-shadow:0 2px 10px rgba(30,27,46,.06)}
+      body{margin:0;background:var(--nav-active);color:var(--control-dark-hover);font:11.5px/1.48 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      .controls{position:sticky;top:0;z-index:20;background:var(--surface);border-bottom:1px solid var(--line-strong);padding:10px 24px;display:flex;align-items:center;justify-content:space-between;gap:14px;box-shadow:0 2px 10px rgb(var(--shadow-deep-rgb) / .06)}
       .controls-left{display:flex;align-items:center;gap:12px}
-      .controls button{font:inherit;padding:7px 18px;border:1px solid #6f4eb8;border-radius:6px;background:#6f4eb8;color:#fff;cursor:pointer;font-weight:600}
-      .controls button:hover{background:#573a9b}
-      .controls small{color:#69627e;font-size:12px}
+      .controls button{font:inherit;padding:7px 18px;border:1px solid var(--primary);border-radius:6px;background:var(--primary);color:var(--ink-inverse);cursor:pointer;font-weight:600}
+      .controls button:hover{background:var(--primary-dark)}
+      .controls small{color:var(--print-placeholder-1);font-size:12px}
       .sheet-stack{padding:20px;display:grid;gap:20px;justify-items:center}
-      .sheet{width:${landscape ? '277mm' : '190mm'};max-width:100%;background:#ffffff;padding:12mm 13mm;border-radius:4px;box-shadow:0 4px 20px rgba(30,27,46,.10);break-before:page;page-break-before:always}
+      .sheet{width:${landscape ? '277mm' : '190mm'};max-width:100%;background:var(--surface);padding:12mm 13mm;border-radius:4px;box-shadow:0 4px 20px rgb(var(--shadow-deep-rgb) / .10);break-before:page;page-break-before:always}
       .sheet:first-of-type{break-before:auto;page-break-before:auto}
-      .masthead{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;padding-bottom:8px;border-bottom:2px solid #573a9b;margin-bottom:10px}
-      .brand-tag{display:inline-flex;align-items:center;gap:6px;font-size:10px;font-weight:650;color:#6f4eb8;letter-spacing:.4px;margin-bottom:3px}
-      .brand-dot{display:inline-block;width:7px;height:7px;border-radius:2px;background:#6f4eb8}
-      .masthead h1{margin:0;font-size:17px;line-height:1.25;color:#1e1b2e;font-weight:700}
-      .masthead-sub{margin:3px 0 0;font-size:10.5px;color:#5a536e}
-      .masthead-meta{text-align:right;font-size:10px;color:#69627e;white-space:nowrap}
-      .section-note{margin:0 0 8px;padding:6px 9px;background:#f7f5fc;border-left:3px solid #6f4eb8;border-radius:3px;font-size:10.5px;color:#4c4660;line-height:1.5}
+      .masthead{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;padding-bottom:8px;border-bottom:2px solid var(--primary-dark);margin-bottom:10px}
+      .brand-tag{display:inline-flex;align-items:center;gap:6px;font-size:10px;font-weight:650;color:var(--primary);letter-spacing:.4px;margin-bottom:3px}
+      .brand-dot{display:inline-block;width:7px;height:7px;border-radius:2px;background:var(--primary)}
+      .masthead h1{margin:0;font-size:17px;line-height:1.25;color:var(--control-dark-hover);font-weight:700}
+      .masthead-sub{margin:3px 0 0;font-size:10.5px;color:var(--print-muted-1)}
+      .masthead-meta{text-align:right;font-size:10px;color:var(--print-placeholder-1);white-space:nowrap}
+      .section-note{margin:0 0 8px;padding:6px 9px;background:var(--surface-tint);border-left:3px solid var(--primary);border-radius:3px;font-size:10.5px;color:var(--print-ink-secondary-5);line-height:1.5}
       table{border-collapse:collapse;width:100%;font-size:${maxCols > 12 ? '9.5px' : maxCols > 8 ? '10.5px' : '11px'};table-layout:auto}
       thead{display:table-header-group}
       tr{break-inside:avoid;page-break-inside:avoid}
-      th,td{border:1px solid #cbc4da;padding:${maxCols > 12 ? '3.5px 4px' : '4.5px 6px'};white-space:normal;overflow-wrap:anywhere;text-align:left;vertical-align:middle}
-      th{background:#eeeaf8;color:#2e2545;font-weight:650;border-bottom:1.5px solid #9c8ec0}
-      th.grp-start,td.grp-start{border-left:1.5px solid #8a7dad}
-      tbody tr:nth-child(even) td{background:#faf9fd}
-      tbody tr.summary-row td{background:#ece6f8!important;font-weight:700;border-top:1.5px solid #6f4eb8;color:#1e1b2e}
+      th,td{border:1px solid var(--diverge-axis);padding:${maxCols > 12 ? '3.5px 4px' : '4.5px 6px'};white-space:normal;overflow-wrap:anywhere;text-align:left;vertical-align:middle}
+      th{background:var(--primary-soft);color:var(--print-control-dark-7);font-weight:650;border-bottom:1.5px solid var(--print-tier-b2-2)}
+      th.grp-start,td.grp-start{border-left:1.5px solid var(--print-tier-b2-1)}
+      tbody tr:nth-child(even) td{background:var(--prompt-surface)}
+      tbody tr.summary-row td{background:var(--heat-lead)!important;font-weight:700;border-top:1.5px solid var(--primary);color:var(--control-dark-hover)}
       th.num,td.num{text-align:right;white-space:nowrap}
-      .empty-cell{text-align:center;color:#69627e;padding:16px}
-      .sheet-foot{display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding-top:6px;border-top:1px solid #e4e1ee;font-size:10px;color:#69627e}
+      .empty-cell{text-align:center;color:var(--print-placeholder-1);padding:16px}
+      .sheet-foot{display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding-top:6px;border-top:1px solid var(--kpi-divider);font-size:10px;color:var(--print-placeholder-1)}
       body.bw-preview .sheet-stack{filter:grayscale(100%) contrast(1.08)}
-      .bw-toggle{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#4a435e;cursor:pointer;user-select:none}
+      .bw-toggle{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--print-ink-secondary-1);cursor:pointer;user-select:none}
       @page{size:A4 ${landscape ? 'landscape' : 'portrait'};margin:10mm 11mm}
       @media print{
-        body{background:#fff}
+        body{background:var(--surface)}
         .controls{display:none!important}
         .sheet-stack{padding:0;display:block;filter:none!important}
         .sheet{width:auto;padding:0;margin:0;border-radius:0;box-shadow:none}
@@ -466,6 +486,7 @@
     getFullMarkTemplate,
     setFullMarkTemplate,
     openPrintDocument,
+    designTokensCSS,
     zipBlob,
     downloadRulesFile,
     readRulesFile,

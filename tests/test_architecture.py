@@ -210,6 +210,20 @@ class FrontendRules(unittest.TestCase):
             found += [f'{path.name}: {h}' for h in re.findall(r'#[0-9a-fA-F]{3,8}\b|rgba?\(\s*\d', body)]
         self.assertEqual(found, [], 'Add or reuse a token in common.css instead of a literal colour.')
 
+    def test_no_colour_literals_in_browser_code(self):
+        # ADR-024: print windows and offline files embed common.css tokens (Z.designTokensCSS) like the pages do.
+        import re
+        found = [f'{p.name}: {h}' for p in sorted((ROOT / 'web').glob('*.js'))
+                 for h in re.findall(r'#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b(?![0-9a-fA-F])|rgba?\(\s*\d', p.read_text(encoding='utf-8'))]
+        self.assertEqual(found, [], 'Use var(--token); documents get tokens via Z.designTokensCSS().')
+
+    def test_every_print_document_embeds_tokens(self):
+        import re
+        for path in sorted((ROOT / 'web').glob('*.js')):
+            text = path.read_text(encoding='utf-8')
+            styles, embeds = text.count('<style>'), len(re.findall(r'<style>\$\{(?:Z\.)?designTokensCSS\(\)\}', text))
+            self.assertEqual(styles, embeds, f'{path.name}: every print document <style> must start with the design tokens')
+
     def test_every_design_token_is_used(self):
         sources = ''.join(p.read_text(encoding='utf-8') for ext in ('*.css', '*.js', '*.html') for p in (ROOT / 'web').glob(ext))
         unused = [name for name in self._tokens() if f'var({name}' not in sources]

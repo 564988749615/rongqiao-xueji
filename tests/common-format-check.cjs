@@ -3,9 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-global.window = {};
-new Function(fs.readFileSync(path.join(__dirname, '..', 'web', 'common.js'), 'utf8'))();
-const Z = window.Z;
+const { Z } = require('./browser-env.cjs')();
 const cases = [
   [Z.signed(3), '+3'],
   [Z.signed(-1.25, 1, '分'), '-1.3分'],

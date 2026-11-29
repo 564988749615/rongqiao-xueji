@@ -27,7 +27,7 @@
               .join(',')
           )
           .join(' ');
-        return `<polygon points="${pts}" fill="none" stroke="#d8d1e6" stroke-width="${ratio === 1 ? 1.1 : 0.75}" stroke-dasharray="${ratio === 0.5 ? '3 2' : 'none'}"/>`;
+        return `<polygon points="${pts}" fill="none" stroke="var(--tpl-group-row)" stroke-width="${ratio === 1 ? 1.1 : 0.75}" stroke-dasharray="${ratio === 0.5 ? '3 2' : 'none'}"/>`;
       })
       .join('');
     const spokes = valid
@@ -36,15 +36,15 @@
         const [lx, ly] = polar(i, 1.24);
         const anchor = Math.abs(lx - cx) < 8 ? 'middle' : lx > cx ? 'start' : 'end';
         return (
-          `<line x1="${cx}" y1="${cy}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#e3ddef" stroke-width="0.8"/>` +
-          `<text x="${lx.toFixed(1)}" y="${(ly + 3.5).toFixed(1)}" text-anchor="${anchor}" font-size="9.5" fill="#3b3250" font-weight="600">${e(s.subject)}</text>`
+          `<line x1="${cx}" y1="${cy}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="var(--tpl-group-row)" stroke-width="0.8"/>` +
+          `<text x="${lx.toFixed(1)}" y="${(ly + 3.5).toFixed(1)}" text-anchor="${anchor}" font-size="9.5" fill="var(--print-control-dark-8)" font-weight="600">${e(s.subject)}</text>`
         );
       })
       .join('');
     const dataPts = valid.map((s, i) => polar(i, Math.max(0.08, Math.min(1, Number(s.pr) / 100))));
-    const poly = `<polygon points="${dataPts.map(p => p.map(v => v.toFixed(1)).join(',')).join(' ')}" fill="rgba(111,78,184,0.20)" stroke="#6f4eb8" stroke-width="1.8"/>`;
+    const poly = `<polygon points="${dataPts.map(p => p.map(v => v.toFixed(1)).join(',')).join(' ')}" fill="rgb(var(--primary-rgb) / 0.20)" stroke="var(--primary)" stroke-width="1.8"/>`;
     const dots = dataPts
-      .map(([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.6" fill="#6f4eb8"/>`)
+      .map(([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.6" fill="var(--primary)"/>`)
       .join('');
     return `<svg class="sc-radar" viewBox="0 0 ${size} ${size}" role="img" aria-label="学科均衡雷达图">${rings}${spokes}${poly}${dots}</svg>`;
   }
@@ -71,20 +71,20 @@
       .map(v => {
         const y = yFor(v);
         return (
-          `<line x1="${pl}" y1="${y.toFixed(1)}" x2="${w - pr}" y2="${y.toFixed(1)}" stroke="#e6e1f0" stroke-width="0.8"/>` +
-          `<text x="${pl - 4}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="8.5" fill="#776d8c">${v}</text>`
+          `<line x1="${pl}" y1="${y.toFixed(1)}" x2="${w - pr}" y2="${y.toFixed(1)}" stroke="var(--heat-lead)" stroke-width="0.8"/>` +
+          `<text x="${pl - 4}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="8.5" fill="var(--print-placeholder-11)">${v}</text>`
         );
       })
       .join('');
     const labels = pts
       .map(
         ([x, y], i) =>
-          `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3" fill="#fff" stroke="#6f4eb8" stroke-width="1.8"/>` +
-          `<text x="${x.toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle" font-size="8.5" fill="#4f358c" font-weight="650">${n(vals[i], 0)}</text>` +
-          `<text x="${x.toFixed(1)}" y="${h - 8}" text-anchor="middle" font-size="8" fill="#6f6680">${e((valid[i].date || valid[i].exam_name || '').slice(-5))}</text>`
+          `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3" fill="var(--surface)" stroke="var(--primary)" stroke-width="1.8"/>` +
+          `<text x="${x.toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle" font-size="8.5" fill="var(--print-primary-dark-1)" font-weight="650">${n(vals[i], 0)}</text>` +
+          `<text x="${x.toFixed(1)}" y="${h - 8}" text-anchor="middle" font-size="8" fill="var(--print-placeholder-4)">${e((valid[i].date || valid[i].exam_name || '').slice(-5))}</text>`
       )
       .join('');
-    return `<svg class="sc-spark" viewBox="0 0 ${w} ${h}" role="img" aria-label="个人年级百分位成长走势">${ticks}<polyline fill="none" stroke="#6f4eb8" stroke-width="2" points="${pts.map(p => p.map(v => v.toFixed(1)).join(',')).join(' ')}"/>${labels}</svg>`;
+    return `<svg class="sc-spark" viewBox="0 0 ${w} ${h}" role="img" aria-label="个人年级百分位成长走势">${ticks}<polyline fill="none" stroke="var(--primary)" stroke-width="2" points="${pts.map(p => p.map(v => v.toFixed(1)).join(',')).join(' ')}"/>${labels}</svg>`;
   }
 
   function singleCardHTML(card, meta, { hideRank = true, hideScore = false, compact = true } = {}) {
@@ -194,70 +194,70 @@
   function cardsDocument({ title, barText, pagesHTML }) {
     return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <title>${e(title)}</title>
-<style>
+<style>${Z.designTokensCSS()}
   @page { size: A4 portrait; margin: 9mm 10mm; }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: "PingFang SC","Microsoft YaHei","Hiragino Sans GB",sans-serif; color: #221c2e; background: #edeaf4; font-size: 11px; line-height: 1.42; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .print-bar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 20px; background: #261e38; color: #fff; font-size: 13px; }
-  .print-bar button { background: #6f4eb8; color: #fff; border: 0; border-radius: 6px; padding: 7px 16px; font-size: 13px; font-weight: 600; cursor: pointer; }
-  .print-bar button:hover { background: #5c3da0; }
+  body { margin: 0; font-family: "PingFang SC","Microsoft YaHei","Hiragino Sans GB",sans-serif; color: var(--control-dark-hover); background: var(--nav-active); font-size: 11px; line-height: 1.42; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .print-bar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 20px; background: var(--print-control-dark-1); color: var(--ink-inverse); font-size: 13px; }
+  .print-bar button { background: var(--primary); color: var(--ink-inverse); border: 0; border-radius: 6px; padding: 7px 16px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .print-bar button:hover { background: var(--primary-dark); }
   .print-canvas { padding: 16px 0 32px; display: flex; flex-direction: column; align-items: center; gap: 18px; }
-  .a4-sheet { width: 210mm; min-height: 297mm; background: #fff; padding: 8mm 10mm; box-shadow: 0 8px 28px rgba(34,24,60,.16); display: flex; flex-direction: column; justify-content: space-between; }
-  .student-card { border: 1.2px solid #cfc5e2; border-radius: 8px; padding: 9px 12px; display: flex; flex-direction: column; gap: 6px; break-inside: avoid; }
+  .a4-sheet { width: 210mm; min-height: 297mm; background: var(--surface); padding: 8mm 10mm; box-shadow: 0 8px 28px rgb(var(--print-shadow-rgb) / .16); display: flex; flex-direction: column; justify-content: space-between; }
+  .student-card { border: 1.2px solid var(--print-tpl-group-row-1); border-radius: 8px; padding: 9px 12px; display: flex; flex-direction: column; gap: 6px; break-inside: avoid; }
   .student-card.is-compact { height: 133mm; padding: 8px 11px; gap: 5px; overflow: hidden; }
   .student-card.is-full { min-height: 274mm; padding: 16px 18px; gap: 12px; font-size: 12px; }
-  .cut-line { border-top: 1px dashed #b9aecb; text-align: center; position: relative; margin: 1.5mm 0; height: 0; }
-  .cut-line span { position: relative; top: -7px; background: #fff; padding: 0 8px; font-size: 9.5px; color: #8c819e; }
-  .sc-header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1.8px solid #6f4eb8; padding-bottom: 4px; }
-  .sc-school { font-size: 9.5px; color: #6f4eb8; font-weight: 650; letter-spacing: 0.04em; }
-  .sc-header h2 { margin: 1px 0 0; font-size: 15.5px; color: #1e182a; }
-  .sc-cls { font-size: 11px; font-weight: 500; color: #5b5170; margin-left: 6px; }
+  .cut-line { border-top: 1px dashed var(--print-diverge-neg-4); text-align: center; position: relative; margin: 1.5mm 0; height: 0; }
+  .cut-line span { position: relative; top: -7px; background: var(--surface); padding: 0 8px; font-size: 9.5px; color: var(--print-diverge-neg-2); }
+  .sc-header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1.8px solid var(--primary); padding-bottom: 4px; }
+  .sc-school { font-size: 9.5px; color: var(--primary); font-weight: 650; letter-spacing: 0.04em; }
+  .sc-header h2 { margin: 1px 0 0; font-size: 15.5px; color: var(--control-dark-hover); }
+  .sc-cls { font-size: 11px; font-weight: 500; color: var(--print-ink-secondary-8); margin-left: 6px; }
   .sc-exam-meta { text-align: right; }
-  .sc-exam-meta strong { display: block; font-size: 11.5px; color: #2b233a; }
-  .sc-exam-meta span { font-size: 9px; color: #716784; }
+  .sc-exam-meta strong { display: block; font-size: 11.5px; color: var(--print-control-dark-2); }
+  .sc-exam-meta span { font-size: 9px; color: var(--print-placeholder-10); }
   .sc-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-  .sc-kpi { border: 1px solid #dfd8ed; border-radius: 6px; padding: 4px 8px; background: #faf8fd; }
-  .sc-kpi.accent { background: #f2ecfa; border-color: #c5b4e3; }
-  .sc-kpi small { display: block; font-size: 9px; color: #6a607c; }
-  .sc-kpi strong { display: block; font-size: 13.5px; color: #2a213d; font-variant-numeric: tabular-nums; margin-top: 1px; }
-  .sc-kpi strong em { font-style: normal; font-size: 9.5px; font-weight: 500; color: #6f6482; margin-left: 2px; }
+  .sc-kpi { border: 1px solid var(--tpl-group-row); border-radius: 6px; padding: 4px 8px; background: var(--prompt-surface); }
+  .sc-kpi.accent { background: var(--primary-soft); border-color: var(--print-spotlight-link-1); }
+  .sc-kpi small { display: block; font-size: 9px; color: var(--print-placeholder-6); }
+  .sc-kpi strong { display: block; font-size: 13.5px; color: var(--print-control-dark-4); font-variant-numeric: tabular-nums; margin-top: 1px; }
+  .sc-kpi strong em { font-style: normal; font-size: 9.5px; font-weight: 500; color: var(--print-placeholder-9); margin-left: 2px; }
   .sc-body { display: grid; grid-template-columns: 1.32fr 0.92fr; gap: 9px; align-items: start; flex: 1; min-height: 0; }
   table { width: 100%; border-collapse: collapse; font-size: 10px; }
   .is-full table { font-size: 11.5px; }
-  th, td { border: 1px solid #dfd9eb; padding: 3px 5.5px; text-align: left; }
+  th, td { border: 1px solid var(--tpl-group-row); padding: 3px 5.5px; text-align: left; }
   .is-full th, .is-full td { padding: 6px 8px; }
-  th { background: #f3eefb; color: #3c2b63; font-weight: 650; }
+  th { background: var(--tier-b2-bg); color: var(--print-anchor-4); font-weight: 650; }
   .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .center { text-align: center; }
-  .sub-name { font-weight: 600; color: #2a223b; }
-  td small { color: #7c7290; font-weight: 400; font-size: 9px; }
-  .lvl-pill { display: inline-block; padding: 0 5px; border-radius: 3px; background: #f0eaf9; color: #4f358c; font-weight: 650; font-size: 9.5px; }
+  .sub-name { font-weight: 600; color: var(--print-control-dark-5); }
+  td small { color: var(--print-placeholder-13); font-weight: 400; font-size: 9px; }
+  .lvl-pill { display: inline-block; padding: 0 5px; border-radius: 3px; background: var(--primary-soft); color: var(--print-primary-dark-1); font-weight: 650; font-size: 9.5px; }
   .pr-cell { white-space: nowrap; width: 88px; }
-  .pr-bar { display: inline-block; width: 44px; height: 5.5px; background: #ebe6f4; border-radius: 3px; vertical-align: middle; overflow: hidden; margin-right: 4px; }
-  .pr-bar i { display: block; height: 100%; background: #6f4eb8; }
-  .pr-num { font-size: 9px; color: #544969; font-variant-numeric: tabular-nums; }
-  .pos { color: #24684c; font-weight: 600; }
-  .neg { color: #a83c3c; font-weight: 600; }
+  .pr-bar { display: inline-block; width: 44px; height: 5.5px; background: var(--heat-lead); border-radius: 3px; vertical-align: middle; overflow: hidden; margin-right: 4px; }
+  .pr-bar i { display: block; height: 100%; background: var(--primary); }
+  .pr-num { font-size: 9px; color: var(--print-ink-secondary-7); font-variant-numeric: tabular-nums; }
+  .pos { color: var(--tier-a1); font-weight: 600; }
+  .neg { color: var(--print-tier-c2-1); font-weight: 600; }
   .sc-visual-col { display: flex; flex-direction: column; gap: 5px; }
-  .sc-chart-box { border: 1px solid #e4def0; border-radius: 6px; padding: 4px 6px; background: #fcfbfe; text-align: center; }
-  .sc-chart-title { display: flex; justify-content: space-between; align-items: baseline; font-size: 9.5px; font-weight: 650; color: #3f2f63; margin-bottom: 1px; text-align: left; }
-  .sc-chart-title span { font-size: 8px; font-weight: 400; color: #7e7491; }
+  .sc-chart-box { border: 1px solid var(--tpl-group-row); border-radius: 6px; padding: 4px 6px; background: var(--prompt-surface); text-align: center; }
+  .sc-chart-title { display: flex; justify-content: space-between; align-items: baseline; font-size: 9.5px; font-weight: 650; color: var(--print-anchor-5); margin-bottom: 1px; text-align: left; }
+  .sc-chart-title span { font-size: 8px; font-weight: 400; color: var(--print-placeholder-5); }
   .sc-radar { width: 100%; max-width: 122px; height: auto; display: block; margin: 0 auto; }
   .is-full .sc-radar { max-width: 220px; }
   .sc-spark { width: 100%; max-width: 184px; max-height: 76px; height: auto; display: block; margin: 0 auto; }
   .is-full .sc-spark { max-width: 240px; max-height: 120px; }
-  .sc-chart-empty { padding: 12px 6px; color: #847a96; font-size: 9px; }
-  .sc-advice { border-left: 3px solid #6f4eb8; background: #faf8fd; border-radius: 0 5px 5px 0; padding: 4.5px 8px; font-size: 9.8px; line-height: 1.38; }
+  .sc-chart-empty { padding: 12px 6px; color: var(--print-placeholder-14); font-size: 9px; }
+  .sc-advice { border-left: 3px solid var(--primary); background: var(--prompt-surface); border-radius: 0 5px 5px 0; padding: 4.5px 8px; font-size: 9.8px; line-height: 1.38; }
   .is-full .sc-advice { padding: 10px 12px; font-size: 11.5px; line-height: 1.5; }
   .sc-advice p { margin: 1.5px 0; }
-  .sc-sign { display: flex; justify-content: space-between; align-items: flex-end; border-top: 1px dashed #d1c8e2; padding-top: 4px; font-size: 9.5px; color: #5c526e; flex-shrink: 0; }
-  .sc-ver { display: block; font-size: 8px; color: #8b82a0; margin-top: 2px; }
+  .sc-sign { display: flex; justify-content: space-between; align-items: flex-end; border-top: 1px dashed var(--print-tpl-group-row-3); padding-top: 4px; font-size: 9.5px; color: var(--print-ink-secondary-9); flex-shrink: 0; }
+  .sc-ver { display: block; font-size: 8px; color: var(--print-diverge-neg-1); margin-top: 2px; }
   .is-full .sc-sign { min-height: 58px; padding-top: 10px; font-size: 11px; }
   .print-bar-actions { display: flex; align-items: center; gap: 14px; }
-  .bw-toggle { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #e5dff2; cursor: pointer; user-select: none; }
+  .bw-toggle { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--tpl-group-row); cursor: pointer; user-select: none; }
   body.bw-preview .print-canvas { filter: grayscale(100%) contrast(1.08); }
   @media print {
-    body { background: #fff; }
+    body { background: var(--surface); }
     .print-bar { display: none; }
     .print-canvas { padding: 0; gap: 0; display: block; filter: none !important; }
     .a4-sheet { width: auto; min-height: 0; padding: 0; box-shadow: none; page-break-after: always; break-after: page; }

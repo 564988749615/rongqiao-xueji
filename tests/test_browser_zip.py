@@ -10,12 +10,10 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 
 SCRIPT = r'''
-const fs = require('fs');
-global.window = {};
-new Function(fs.readFileSync(process.argv[1] + '/web/common.js', 'utf8'))();
+const browser = require(process.argv[1] + '/tests/browser-env.cjs')();
 const files = JSON.parse(process.argv[2]);
 files.push({ path: 'bin.dat', content: new Uint8Array([0, 255, 1, 254]) });
-window.Z.zipBlob(files, new Date(2026, 10, 29, 9, 30, 12)).arrayBuffer().then(buf => process.stdout.write(Buffer.from(buf).toString('base64')));
+browser.Z.zipBlob(files, new Date(2026, 10, 29, 9, 30, 12)).arrayBuffer().then(buf => process.stdout.write(Buffer.from(buf).toString('base64')));
 '''
 
 

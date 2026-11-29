@@ -151,14 +151,9 @@ class P0ApiIntegrationTests(LiveServerTestCase):
 
 _ZIP_FILES_SCRIPT = r'''
 const fs = require('fs');
-global.window = {}; global.document = {};
-global.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
-for (const f of ['common.js', 'leader-cards.js']) {
-  new Function(fs.readFileSync(process.argv[1] + '/web/' + f, 'utf8'))();
-  global.Z = window.Z;
-}
+const browser = require(process.argv[1] + '/tests/browser-env.cjs')(['leader-cards.js']);
 const [payload, opts] = JSON.parse(fs.readFileSync(0, 'utf8'));
-process.stdout.write(JSON.stringify(window.LeaderCards.studentCardsZipFiles(payload, opts).files));
+process.stdout.write(JSON.stringify(browser.window.LeaderCards.studentCardsZipFiles(payload, opts).files));
 '''
 
 
