@@ -7,16 +7,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import sys
-import tempfile
 import threading
 import unittest
 from urllib.parse import parse_qs, unquote, urlparse
-from urllib.request import Request, urlopen
 from xml.sax.saxutils import escape as xml_escape
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import s3_store
 import server
+from tests.support import LiveServerTestCase
 import store
 
 
@@ -127,9 +126,12 @@ def _make_mock_s3_handler(state: _MockS3State, expected_bucket: str, expected_ak
     return MockS3Handler
 
 
-class S3StoreTests(unittest.TestCase):
+class S3StoreTests(LiveServerTestCase):
+    share_server = True
+
     @classmethod
     def setUpClass(cls):
+        super().setUpClass()
         cls.s3_state = _MockS3State()
         cls.s3_httpd = ThreadingHTTPServer(
             ('127.0.0.1', 0),
@@ -139,46 +141,16 @@ class S3StoreTests(unittest.TestCase):
         cls.s3_thread.start()
         cls.s3_endpoint = f'http://127.0.0.1:{cls.s3_httpd.server_port}'
 
-        cls.folder = tempfile.TemporaryDirectory(prefix='zhixu-s3-test-')
-        store.DATA = Path(cls.folder.name)
-        store.init_db()
-
-        class Quiet(server.Handler):
-            def log_message(self, *args):
-                pass
-
-        cls.app_httpd = ThreadingHTTPServer(('127.0.0.1', 0), Quiet)
-        cls.app_thread = threading.Thread(target=cls.app_httpd.serve_forever, daemon=True)
-        cls.app_thread.start()
-        cls.base = f'http://127.0.0.1:{cls.app_httpd.server_port}'
-
     @classmethod
     def tearDownClass(cls):
-        cls.app_httpd.shutdown()
-        cls.app_httpd.server_close()
-        cls.app_thread.join()
         cls.s3_httpd.shutdown()
         cls.s3_httpd.server_close()
         cls.s3_thread.join()
-        cls.folder.cleanup()
+        super().tearDownClass()
 
     def setUp(self):
+        super().setUp()
         self.s3_state.objects.clear()
-        with store.db() as conn:
-            conn.execute('DELETE FROM teachers')
-            conn.execute('DELETE FROM notes')
-            conn.execute('DELETE FROM exams')
-            conn.execute('DELETE FROM settings')
-        server.invalidate_cache()
-
-    def call(self, path, body=None):
-        req = Request(
-            self.base + path,
-            headers={'Content-Type': 'application/json'},
-            data=json.dumps(body, ensure_ascii=False).encode() if body is not None else None,
-        )
-        with urlopen(req, timeout=15) as resp:
-            return json.loads(resp.read())
 
     def test_sigv4_signing_and_bitiful_defaults(self):
         cfg = s3_store.validate_config({

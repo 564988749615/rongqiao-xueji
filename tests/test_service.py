@@ -14,46 +14,12 @@ from urllib.error import HTTPError
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import openpyxl
 import server
+from tests.support import LiveServerTestCase
 import store
 
 
-class ServiceTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.folder = tempfile.TemporaryDirectory(prefix='zhixu-service-test-')
-        store.DATA = Path(cls.folder.name)
-        store.init_db()
-        class Quiet(server.Handler):
-            def log_message(self, *args):
-                pass
-        cls.httpd = server.ThreadingHTTPServer(('127.0.0.1', 0), Quiet)
-        cls.thread = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
-        cls.thread.start()
-        cls.base = f'http://127.0.0.1:{cls.httpd.server_port}'
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.httpd.shutdown()
-        cls.httpd.server_close()
-        cls.thread.join()
-        cls.folder.cleanup()
-
-    def setUp(self):
-        with store.db() as conn:
-            conn.execute('DELETE FROM teachers')
-            conn.execute('DELETE FROM notes')
-            conn.execute('DELETE FROM exams')
-            conn.execute('DELETE FROM settings')
-        server.invalidate_cache()
-
-    def call(self, path, body=None, raw=False, extra=None):
-        headers = {'Content-Type':'application/json'}
-        headers.update(extra or {})
-        request = Request(self.base+path, headers=headers,
-                          data=json.dumps(body, ensure_ascii=False).encode() if body is not None else None)
-        with urlopen(request, timeout=20) as response:
-            value = response.read()
-            return value if raw else json.loads(value)
+class ServiceTests(LiveServerTestCase):
+    share_server = True
 
     def imported(self, suffix='一', content=None):
         content = content or '班级,学号,姓名,语文,数学\n01,001,测试甲,100,100\n01,002,测试乙,90,90\n02,003,测试丙,90,90\n02,004,测试丁,80,80\n'
@@ -186,7 +152,7 @@ class ServiceTests(unittest.TestCase):
     def test_export_is_real_xlsx_with_safe_text(self):
         d=self.imported(content='班级,姓名,语文\n01,=1+1,90\n')
         a=self.call('/api/analyze',dict(dataset=d))
-        data=self.call('/api/export/xlsx',dict(analysis=a),raw=True)
+        data=self.request('/api/export/xlsx',dict(analysis=a))[1]
         wb=openpyxl.load_workbook(io.BytesIO(data),data_only=False)
         self.assertGreaterEqual(len(wb.sheetnames),9)
         self.assertEqual(wb['成绩与排名']['C6'].data_type,'s')
@@ -196,7 +162,7 @@ class ServiceTests(unittest.TestCase):
 
     def test_rejects_cross_origin_write_and_keeps_data(self):
         with self.assertRaises(HTTPError) as caught:
-            self.call('/api/exams', {}, extra={'Origin':'https://unrelated.example'})
+            self.request('/api/exams', {}, headers={'Origin':'https://unrelated.example'})
         self.assertEqual(caught.exception.code,403)
         self.assertEqual(self.call('/api/exams')['exams'],[])
 

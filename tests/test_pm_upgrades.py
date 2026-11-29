@@ -12,11 +12,9 @@ import json
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 import sys
-import tempfile
 import threading
 import time
 import unittest
-from urllib.request import Request, urlopen
 import zipfile
 
 import openpyxl
@@ -26,6 +24,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / '.runtime'))
 
 import server
+from tests.support import LiveServerTestCase
 import store
 from tests.test_s3 import _MockS3State, _make_mock_s3_handler
 
@@ -70,51 +69,22 @@ def _make_multi_xlsx() -> bytes:
     return buf.getvalue()
 
 
-class PMUpgradesTest(unittest.TestCase):
+class PMUpgradesTest(LiveServerTestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.old_data = store.DATA
-        store.DATA = Path(self.tmp.name)
-        store.init_db()
-        self.httpd = ThreadingHTTPServer(('127.0.0.1', 0), server.Handler)
-        self.port = self.httpd.server_address[1]
-        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
-        self.thread.start()
-
+        super().setUp()
         self.s3_state = _MockS3State()
         handler = _make_mock_s3_handler(self.s3_state, 'school-bucket', 'AK123')
         self.s3_httpd = ThreadingHTTPServer(('127.0.0.1', 0), handler)
         self.s3_port = self.s3_httpd.server_address[1]
         self.s3_thread = threading.Thread(target=self.s3_httpd.serve_forever, daemon=True)
         self.s3_thread.start()
-
-    def tearDown(self):
-        self.httpd.shutdown()
-        self.httpd.server_close()
-        self.s3_httpd.shutdown()
-        self.s3_httpd.server_close()
-        store.DATA = self.old_data
-        self.tmp.cleanup()
-
-    def _get(self, path: str) -> tuple[bytes, dict]:
-        with urlopen(f'http://127.0.0.1:{self.port}{path}', timeout=5) as resp:
-            return resp.read(), dict(resp.headers)
-
-    def _post(self, path: str, payload: dict) -> dict:
-        body = json.dumps(payload, ensure_ascii=False).encode('utf-8')
-        req = Request(
-            f'http://127.0.0.1:{self.port}{path}',
-            data=body,
-            headers={'Content-Type': 'application/json'},
-            method='POST',
-        )
-        with urlopen(req, timeout=5) as resp:
-            return json.loads(resp.read().decode('utf-8'))
+        self.addCleanup(self.s3_httpd.server_close)
+        self.addCleanup(self.s3_httpd.shutdown)
 
     def test_1_2_multi_import_hygiene_and_templates(self):
         # 1. Standard templates download
         for ep in ('/api/templates/scores.xlsx', '/api/templates/teachers.xlsx'):
-            raw, headers = self._get(ep)
+            raw, headers = self.get_raw(ep)
             self.assertIn('spreadsheetml', headers.get('Content-Type', ''))
             wb = openpyxl.load_workbook(io.BytesIO(raw))
             self.assertGreaterEqual(len(wb.sheetnames), 2)
@@ -122,7 +92,7 @@ class PMUpgradesTest(unittest.TestCase):
 
         # 2. Multi-workbook inspect
         raw_multi = _make_multi_xlsx()
-        inspected = self._post('/api/workbook/inspect', {
+        inspected = self.call('/api/workbook/inspect', {
             'filename': '初三历次总表.xlsx',
             'content': base64.b64encode(raw_multi).decode('ascii'),
             'grade': '初三',
@@ -151,7 +121,7 @@ class PMUpgradesTest(unittest.TestCase):
         self.assertEqual(hyg['duplicate_names'][0]['name'], '王磊')
 
         # 3. Batch commit with typo fix applied
-        res = self._post('/api/exams/batch-import', {
+        res = self.call('/api/exams/batch-import', {
             'grade': '初三',
             'exams': [
                 {'dataset': s1['dataset'], 'name': s1['exam_name'], 'date': s1['exam_date'], 'mode': 'create'},
@@ -170,7 +140,7 @@ class PMUpgradesTest(unittest.TestCase):
         self.assertEqual(res['teachers_updated'], 4)
 
         # Verify 张峰 was corrected to 张锋 and connects cleanly in history
-        hist = self._post('/api/history', {'grade': '初三'})
+        hist = self.call('/api/history', {'grade': '初三'})
         zf = next((st for st in hist['students'] if st['name'] == '张锋'), None)
         self.assertIsNotNone(zf)
         self.assertEqual(zf['attempts'], 2)
@@ -181,7 +151,7 @@ class PMUpgradesTest(unittest.TestCase):
         self.assertIsNotNone(zf['history'][0]['t_score'])
 
         # Re-inspecting should mark both score sheets as 'exists'
-        re_inspected = self._post('/api/workbook/inspect', {
+        re_inspected = self.call('/api/workbook/inspect', {
             'filename': '初三历次总表.xlsx',
             'content': base64.b64encode(raw_multi).decode('ascii'),
             'grade': '初三',
@@ -192,14 +162,14 @@ class PMUpgradesTest(unittest.TestCase):
     def test_5_6_distribution_scales_and_s3_smart_merge(self):
         # Import the 2 exams first
         raw_multi = _make_multi_xlsx()
-        inspected = self._post('/api/workbook/inspect', {
+        inspected = self.call('/api/workbook/inspect', {
             'filename': '总表.xlsx',
             'content': base64.b64encode(raw_multi).decode('ascii'),
             'grade': '初三',
             'default_date': '2026-10-20',
         })
         s1, s2 = inspected['score_sheets']
-        batch = self._post('/api/exams/batch-import', {
+        batch = self.call('/api/exams/batch-import', {
             'grade': '初三',
             'exams': [
                 {'dataset': s1['dataset'], 'name': s1['exam_name'], 'date': s1['exam_date'], 'mode': 'create'},
@@ -213,7 +183,7 @@ class PMUpgradesTest(unittest.TestCase):
         exam1_id, exam2_id = batch['exam_ids']
 
         # Feature 6A: /api/trends enriched with PR & T-score
-        trends_raw, _ = self._get('/api/trends?grade=%E5%88%9D%E4%B8%89')
+        trends_raw, _ = self.get_raw('/api/trends?grade=%E5%88%9D%E4%B8%89')
         trends = json.loads(trends_raw.decode('utf-8'))
         self.assertEqual(len(trends['exams']), 2)
         c01 = trends['exams'][1]['class_stats'][0]
@@ -224,7 +194,7 @@ class PMUpgradesTest(unittest.TestCase):
         self.assertIn('pr', c01['subjects']['语文'])
 
         # Feature 5A: Class packages ZIP privacy isolation
-        zip_bytes, headers = self._get(f'/api/exams/{exam2_id}/class-packages.zip')
+        zip_bytes, headers = self.get_raw(f'/api/exams/{exam2_id}/class-packages.zip')
         self.assertEqual(headers.get('Content-Type'), 'application/zip')
         with zipfile.ZipFile(io.BytesIO(zip_bytes), 'r') as zf:
             names = zf.namelist()
@@ -243,7 +213,7 @@ class PMUpgradesTest(unittest.TestCase):
             wb01.close()
 
         # Feature 5B: Student personal diagnostic cards (zero other-student exposure)
-        cards_res = self._post('/api/student-cards', {'exam_id': exam2_id, 'student_id': 'name:01:张锋'})
+        cards_res = self.call('/api/student-cards', {'exam_id': exam2_id, 'student_id': 'name:01:张锋'})
         self.assertEqual(len(cards_res['cards']), 1)
         card = cards_res['cards'][0]
         self.assertEqual(card['name'], '张锋')
@@ -257,7 +227,7 @@ class PMUpgradesTest(unittest.TestCase):
         self.assertNotIn('周涛', dumped)
 
         # Feature 6B: S3 Diff Preview & Smart Merge
-        self._post('/api/s3/config', {
+        self.call('/api/s3/config', {
             'config': {
                 'provider': 'bitiful',
                 'endpoint': f'http://127.0.0.1:{self.s3_port}',
@@ -270,16 +240,16 @@ class PMUpgradesTest(unittest.TestCase):
             }
         })
         # Create a note on exam2, wait 1.1s, modify rules + note, upload snapshot
-        note = self._post('/api/notes', {'exam_id': exam2_id, 'class': '01', 'text': '初始教研结论'})
+        note = self.call('/api/notes', {'exam_id': exam2_id, 'class': '01', 'text': '初始教研结论'})
         # Save a snapshot of this "old" local state first to simulate machine A
-        old_backup = json.loads(self._get('/api/backup')[0].decode('utf-8'))
+        old_backup = json.loads(self.get_raw('/api/backup')[0].decode('utf-8'))
 
         # Simulate machine B making newer edits (update rules + update note + add note)
         time.sleep(1.1)
-        self._post(f'/api/exams/{exam2_id}/rules', {'rules': {'high_ratio': 0.15, 'main_ratio': 0.35}})
-        self._post(f"/api/notes/{note['id']}/update", {'class': '01', 'text': '云端更新后的教研结论'})
-        self._post('/api/notes', {'exam_id': exam2_id, 'class': '02', 'text': '云端新增记录'})
-        snap = self._post('/api/s3/backup', {'label': 'machine-b'})
+        self.call(f'/api/exams/{exam2_id}/rules', {'rules': {'high_ratio': 0.15, 'main_ratio': 0.35}})
+        self.call(f"/api/notes/{note['id']}/update", {'class': '01', 'text': '云端更新后的教研结论'})
+        self.call('/api/notes', {'exam_id': exam2_id, 'class': '02', 'text': '云端新增记录'})
+        snap = self.call('/api/s3/backup', {'label': 'machine-b'})
 
         # Reset local DB back to machine A's older state (and remove exam1 to test missing-exam add too!)
         with store.db() as conn:
@@ -288,10 +258,10 @@ class PMUpgradesTest(unittest.TestCase):
             conn.execute('DELETE FROM exams')
         server.invalidate_cache()
         old_backup_partial = {**old_backup, 'exams': [ex for ex in old_backup['exams'] if ex['id'] == exam2_id]}
-        self._post('/api/restore', {'backup': old_backup_partial, 'mode': 'append_only'})
+        self.call('/api/restore', {'backup': old_backup_partial, 'mode': 'append_only'})
 
         # Now run /api/s3/diff -> should detect 1 new exam (exam1), 1 updated exam (exam2 rules), 1 new note, 1 updated note
-        diff = self._post('/api/s3/diff', {'key': snap['key']})
+        diff = self.call('/api/s3/diff', {'key': snap['key']})
         self.assertEqual(len(diff['exams']['only_cloud']), 1)
         self.assertEqual(len(diff['exams']['updated_in_cloud']), 1)
         self.assertIn('口径', diff['exams']['updated_in_cloud'][0]['changes'])
@@ -299,23 +269,23 @@ class PMUpgradesTest(unittest.TestCase):
         self.assertEqual(diff['notes']['updated_in_cloud'], 1)
 
         # Smart merge restore!
-        merged = self._post('/api/s3/restore', {'key': snap['key'], 'mode': 'smart_merge'})
+        merged = self.call('/api/s3/restore', {'key': snap['key'], 'mode': 'smart_merge'})
         self.assertEqual(merged['exams_added'], 1)
         self.assertEqual(merged['exams_updated'], 1)
         self.assertEqual(merged['notes_added'], 1)
         self.assertEqual(merged['notes_updated'], 1)
 
         # Verify updated rules & updated note actually landed in local DB
-        ex2_after = json.loads(self._get(f'/api/exams/{exam2_id}')[0].decode('utf-8'))
+        ex2_after = json.loads(self.get_raw(f'/api/exams/{exam2_id}')[0].decode('utf-8'))
         self.assertAlmostEqual(ex2_after['rules']['high_ratio'], 0.15, places=3)
-        notes_after = json.loads(self._get(f'/api/notes?exam_id={exam2_id}')[0].decode('utf-8'))['notes']
+        notes_after = json.loads(self.get_raw(f'/api/notes?exam_id={exam2_id}')[0].decode('utf-8'))['notes']
         texts = {x['text'] for x in notes_after}
         self.assertIn('云端更新后的教研结论', texts)
         self.assertIn('云端新增记录', texts)
 
     def test_student_comparison_and_compare_exam_switch(self):
         raw_multi = _make_multi_xlsx()
-        inspected = self._post('/api/workbook/inspect', {
+        inspected = self.call('/api/workbook/inspect', {
             'filename': '总表.xlsx',
             'content': base64.b64encode(raw_multi).decode('ascii'),
             'grade': '初三',
@@ -335,13 +305,13 @@ class PMUpgradesTest(unittest.TestCase):
         ws3.append(['02', '周涛', 90, 92, 91])
         buf3 = io.BytesIO()
         wb3.save(buf3)
-        ds3 = self._post('/api/import', {
+        ds3 = self.call('/api/import', {
             'filename': '三诊.xlsx',
             'content': base64.b64encode(buf3.getvalue()).decode('ascii'),
             'metadata': {'name': '初三三诊_2026-11-20', 'grade': '初三', 'date': '2026-11-20'},
         })
 
-        batch = self._post('/api/exams/batch-import', {
+        batch = self.call('/api/exams/batch-import', {
             'grade': '初三',
             'exams': [
                 {'dataset': s1['dataset'], 'name': s1['exam_name'], 'date': s1['exam_date'], 'mode': 'create'},
@@ -349,11 +319,11 @@ class PMUpgradesTest(unittest.TestCase):
             ],
         })
         exam1_id, exam2_id = batch['exam_ids']
-        exam3 = self._post('/api/exams', {'dataset': ds3})
+        exam3 = self.call('/api/exams', {'dataset': ds3})
         exam3_id = exam3['id']
 
         # Default compare for exam3 -> compares against exam2
-        brief_default = self._post('/api/class-brief', {'exam_id': exam3_id, 'class': '01'})
+        brief_default = self.call('/api/class-brief', {'exam_id': exam3_id, 'class': '01'})
         comp = brief_default['student_comparison']
         self.assertEqual(comp['compare_exam']['id'], exam2_id)
         self.assertEqual(len(comp['compare_options']), 2)
@@ -368,7 +338,7 @@ class PMUpgradesTest(unittest.TestCase):
         self.assertIsNotNone(zf['weak'][0]['rank'])
 
         # Switch compare_exam_id to exam1 -> compares against exam1!
-        brief_vs_1 = self._post('/api/class-brief', {'exam_id': exam3_id, 'class': '01', 'compare_exam_id': exam1_id})
+        brief_vs_1 = self.call('/api/class-brief', {'exam_id': exam3_id, 'class': '01', 'compare_exam_id': exam1_id})
         comp1 = brief_vs_1['student_comparison']
         self.assertEqual(comp1['compare_exam']['id'], exam1_id)
         zf1 = next(r for r in comp1['rows'] if r['name'] == '张锋')
@@ -376,7 +346,7 @@ class PMUpgradesTest(unittest.TestCase):
         self.assertEqual(zf1['prev_rank'], 2)
 
         # all_classes batch brief respects compare_exam_id
-        batch_briefs = self._post('/api/class-brief', {'exam_id': exam3_id, 'all_classes': True, 'compare_exam_id': exam1_id})
+        batch_briefs = self.call('/api/class-brief', {'exam_id': exam3_id, 'all_classes': True, 'compare_exam_id': exam1_id})
         self.assertEqual(len(batch_briefs['briefs']), 2)
         self.assertTrue(all(b['student_comparison']['compare_exam']['id'] == exam1_id for b in batch_briefs['briefs']))
 
@@ -417,14 +387,14 @@ class PMUpgradesTest(unittest.TestCase):
 
         # Seed exam via multi-import
         content = base64.b64encode(_make_multi_xlsx()).decode('ascii')
-        inspected = self._post('/api/workbook/inspect', {
+        inspected = self.call('/api/workbook/inspect', {
             'filename': '总表.xlsx',
             'content': content,
             'grade': '初三',
             'default_date': '2026-10-01',
         })
         s1 = inspected['score_sheets'][0]
-        commit_res = self._post('/api/exams/batch-import', {
+        commit_res = self.call('/api/exams/batch-import', {
             'grade': '初三',
             'exams': [{
                 'dataset': s1['dataset'],
@@ -437,7 +407,7 @@ class PMUpgradesTest(unittest.TestCase):
         exam_id = commit_res['exam_ids'][0]
 
         # 1. Full multi-sheet workbook (mode=six)
-        xlsx_six, _ = self._get(f'/api/exams/{exam_id}/class-abc.xlsx?mode=six')
+        xlsx_six, _ = self.get_raw(f'/api/exams/{exam_id}/class-abc.xlsx?mode=six')
         wb_six = openpyxl.load_workbook(io.BytesIO(xlsx_six))
         self.assertEqual(wb_six.sheetnames, ['01班', '02班'])
         ws01 = wb_six['01班']
@@ -458,7 +428,7 @@ class PMUpgradesTest(unittest.TestCase):
         self.assertIn('A档占比', summary_labels)
 
         # 2. Single-class workbook (mode=abc)
-        xlsx_abc, _ = self._get(f'/api/exams/{exam_id}/class-abc.xlsx?mode=abc&class=01')
+        xlsx_abc, _ = self.get_raw(f'/api/exams/{exam_id}/class-abc.xlsx?mode=abc&class=01')
         wb_abc = openpyxl.load_workbook(io.BytesIO(xlsx_abc))
         self.assertEqual(wb_abc.sheetnames, ['01班'])
         ws_abc = wb_abc['01班']
@@ -468,7 +438,7 @@ class PMUpgradesTest(unittest.TestCase):
                 self.assertIn(ws_abc.cell(r, c).value, valid_abc)
 
         # 3. Per-class isolated ZIP (mode=six)
-        zip_bytes, _ = self._get(f'/api/exams/{exam_id}/class-abc.zip?mode=six')
+        zip_bytes, _ = self.get_raw(f'/api/exams/{exam_id}/class-abc.zip?mode=six')
         with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
             znames = set(zf.namelist())
             self.assertIn('使用说明.txt', znames)
@@ -481,7 +451,7 @@ class PMUpgradesTest(unittest.TestCase):
             self.assertNotIn('李明', c2_names)
 
         # 4. Headteacher class-packages.zip also bundles the surname-sorted ABC sheet
-        pkg_bytes, _ = self._get(f'/api/exams/{exam_id}/class-packages.zip')
+        pkg_bytes, _ = self.get_raw(f'/api/exams/{exam_id}/class-packages.zip')
         with zipfile.ZipFile(io.BytesIO(pkg_bytes)) as zf:
             self.assertIn('01班/01班_ABC等级表(按姓氏).xlsx', zf.namelist())
 
@@ -490,14 +460,14 @@ class PMUpgradesTest(unittest.TestCase):
         from urllib.parse import quote
 
         content = base64.b64encode(_make_multi_xlsx()).decode('ascii')
-        inspected = self._post('/api/workbook/inspect', {
+        inspected = self.call('/api/workbook/inspect', {
             'filename': '总表.xlsx',
             'content': content,
             'grade': '初三',
             'default_date': '2026-10-01',
         })
         s1, s2 = inspected['score_sheets'][0], inspected['score_sheets'][1]
-        commit_res = self._post('/api/exams/batch-import', {
+        commit_res = self.call('/api/exams/batch-import', {
             'grade': '初三',
             'exams': [
                 {'dataset': s1['dataset'], 'name': s1['exam_name'], 'date': s1['exam_date'], 'mode': 'create'},
@@ -514,10 +484,10 @@ class PMUpgradesTest(unittest.TestCase):
         latest_exam_id = commit_res['exam_ids'][-1]
 
         # Add a teaching note mentioning 张锋
-        self._post('/api/notes', {'exam_id': latest_exam_id, 'class': '01', 'text': '【张锋】数学压轴题发挥出色，语文继续巩固阅读。'})
+        self.call('/api/notes', {'exam_id': latest_exam_id, 'class': '01', 'text': '【张锋】数学压轴题发挥出色，语文继续巩固阅读。'})
 
         # 1. /api/school includes grade_brief ('本次三件事')
-        school_raw, _ = self._get('/api/school')
+        school_raw, _ = self.get_raw('/api/school')
         school = json.loads(school_raw.decode('utf-8'))
         self.assertEqual(len(school['grades']), 1)
         gb = school['grades'][0].get('grade_brief')
@@ -529,7 +499,7 @@ class PMUpgradesTest(unittest.TestCase):
         self.assertIn('borderline_total', gb['borderline_focus'])
 
         # 2. /api/students/search finds 张锋 deduplicated across 2 exams
-        search_raw, _ = self._get('/api/students/search?q=' + quote('张锋'))
+        search_raw, _ = self.get_raw('/api/students/search?q=' + quote('张锋'))
         search_res = json.loads(search_raw.decode('utf-8'))
         self.assertEqual(len(search_res['results']), 1)
         hit = search_res['results'][0]
@@ -537,7 +507,7 @@ class PMUpgradesTest(unittest.TestCase):
         self.assertEqual(hit['exam_count'], 2)
 
         # 3. /api/students/profile returns full longitudinal trajectory + related note
-        prof_raw, _ = self._get(
+        prof_raw, _ = self.get_raw(
             f"/api/students/profile?grade={quote(hit['grade'])}&student_id={quote(hit['student_id'])}"
         )
         prof = json.loads(prof_raw.decode('utf-8'))

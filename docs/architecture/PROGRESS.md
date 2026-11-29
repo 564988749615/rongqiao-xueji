@@ -29,7 +29,7 @@ tests/check.sh --ui            # 另加 5 套浏览器验收（需本机 Chrome 
 | E9 | S3“已配置”检查 ×4、secret_key 回填 ×2 | server.py | ✅ 批次 3 |
 | E10 | `exam_summary` / `exam_analysis` 对缺列旧行的兼容分支（迁移已回填，无调用方） | server.py | ✅ 批次 3 |
 | E11 | 前端格式化函数重复：`signed` ×4、`pct`/`pctText` ×5、`option` ×5、`btn` ×3、`fix` ×2 | web/leader-*.js | ✅ 批次 4 |
-| E12 | 测试夹具重复：每个服务测试文件各自起服务器、切数据目录 | tests/*.py | 待办 T-9 |
+| E12 | 测试夹具重复：每个服务测试文件各自起服务器、切数据目录 | tests/*.py | ✅ 批次 6 |
 | E13 | 历史遗留未使用导入、重复字典键 | engine/s3_store/distribution/tests | ✅ 批次 2 |
 | E14 | 浏览器验收脚本腐化（2/4 在 HEAD 失败；quick 脚本默认端口写死） | tests/*.cjs | ✅ 批次 5 |
 
@@ -43,7 +43,7 @@ tests/check.sh --ui            # 另加 5 套浏览器验收（需本机 Chrome 
 - [x] T-6 HTTP 层：路由表、上传解码、考试可变更守卫、S3 配置读取
 - [x] T-7 学生检索与成长档案逻辑移出 Handler
 - [x] T-8 前端格式化工具归一到 `window.Z`
-- [ ] T-9 测试夹具共享 `tests/support.py`
+- [x] T-9 测试夹具共享 `tests/support.py`
 - [x] T-10 清理 lint 遗留（`ruff --select F` 归零；纳入检查脚本见 T-11）
 - [x] T-11 一键检查脚本（单测 + 架构 + lint）
 - [x] T-12 前端学期推断 `leader.js inferTerm/TERMS` 与 `workbook.infer_term_from_name` 双实现：加跨语言契约测试
@@ -98,3 +98,11 @@ tests/check.sh --ui            # 另加 5 套浏览器验收（需本机 Chrome 
   打印菜单、数值与单位分行），失败时进程正确退出；截图目录改为 `ZHIXU_EVIDENCE_DIR` 或系统临时目录
   （原写到仓库上两级的 `.oil-ui/`）。两套脚本均先在 HEAD 上验证通过。
 - 验证：`tests/check.sh --replay --ui` 全部通过。
+
+### 批次 6 · 测试夹具共享（T-9）
+- 新增 `tests/support.py`：`LiveServer`（临时数据目录 + 本机服务）与 `LiveServerTestCase`
+  （`request` / `call` / `get_raw` / `post_error`；`share_server = True` 时每类共用一个服务并在每个测试前清空所有表）。
+- 7 个集成测试文件删除各自复制的起服/清理代码与 `_req/_get/_post/_get_json/_post_expect_error` 辅助函数，
+  以及只为继承存在的 `ScoreEditsBaseTest`。
+- 顺带修复：`test_service`、`test_s3` 原先不恢复 `store.DATA`，可能把后续测试指向已删除的临时目录；
+  测试服务改用静默 Handler，输出不再夹杂请求日志。验证：单测 79/79。

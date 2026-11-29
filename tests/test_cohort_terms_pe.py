@@ -4,48 +4,14 @@ from __future__ import annotations
 import base64
 import io
 import json
-import tempfile
-import threading
 import unittest
-import urllib.request
-from pathlib import Path
 
 import openpyxl
 
-import server
-import store
+from tests.support import LiveServerTestCase
 
 
-class CohortTermAndSubjectMergeTests(unittest.TestCase):
-    def setUp(self):
-        self.tmpdir = tempfile.TemporaryDirectory()
-        self.old_data = store.DATA
-        store.DATA = Path(self.tmpdir.name)
-        server.invalidate_cache()
-        store.init_db()
-        self.httpd = server.ThreadingHTTPServer(('127.0.0.1', 0), server.Handler)
-        self.port = self.httpd.server_address[1]
-        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
-        self.thread.start()
-
-    def tearDown(self):
-        self.httpd.shutdown()
-        self.httpd.server_close()
-        store.DATA = self.old_data
-        server.invalidate_cache()
-        self.tmpdir.cleanup()
-
-    def _req(self, path: str, body: dict | None = None):
-        url = f'http://127.0.0.1:{self.port}{path}'
-        headers = {'Origin': f'http://127.0.0.1:{self.port}'}
-        data = None
-        if body is not None:
-            data = json.dumps(body, ensure_ascii=False).encode('utf-8')
-            headers['Content-Type'] = 'application/json'
-        req = urllib.request.Request(url, data=data, headers=headers)
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            return resp.status, resp.read(), resp.headers
-
+class CohortTermAndSubjectMergeTests(LiveServerTestCase):
     def test_term_inference_meta_update_and_pe_merge_toggle(self):
         # 1. Create an exam under 初2028届 with name "初三上半期" -> auto-infers term "初三上"
         ds = {
@@ -65,21 +31,21 @@ class CohortTermAndSubjectMergeTests(unittest.TestCase):
             'warnings': [],
             'mapping': {},
         }
-        status, raw, _ = self._req('/api/exams', {'dataset': ds})
+        status, raw, _ = self.request('/api/exams', {'dataset': ds})
         self.assertEqual(status, 200)
         summary = json.loads(raw)
         self.assertEqual(summary['grade'], '初2028届')
         self.assertEqual(summary['term'], '初三上')
 
         # 2. Update term explicitly via /meta
-        status, raw, _ = self._req('/api/exams/exam-term-1/meta', {
+        status, raw, _ = self.request('/api/exams/exam-term-1/meta', {
             'name': '初三定时练习一', 'grade': '初2028届', 'term': '初三下', 'date': '2026-11-21',
         })
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(raw)['term'], '初三下')
 
         # 3. Download PE template and build a standalone PE Excel file
-        status, tpl_bytes, _ = self._req('/api/templates/pe-scores.xlsx')
+        status, tpl_bytes, _ = self.request('/api/templates/pe-scores.xlsx')
         self.assertEqual(status, 200)
         self.assertTrue(len(tpl_bytes) > 1000)
 
@@ -94,7 +60,7 @@ class CohortTermAndSubjectMergeTests(unittest.TestCase):
         b64 = base64.b64encode(buf.getvalue()).decode('ascii')
 
         # 4. Preview PE merge (non-mutating)
-        status, raw, _ = self._req('/api/exams/exam-term-1/merge-subject', {
+        status, raw, _ = self.request('/api/exams/exam-term-1/merge-subject', {
             'subject': '体育', 'filename': 'pe.xlsx', 'content': b64, 'include_in_total': True, 'preview_only': True,
         })
         self.assertEqual(status, 200)
@@ -103,22 +69,22 @@ class CohortTermAndSubjectMergeTests(unittest.TestCase):
         self.assertEqual(prev['unmatched_count'], 0)
 
         # 5. Commit PE merge with include_in_total=True -> total includes PE!
-        status, raw, _ = self._req('/api/exams/exam-term-1/merge-subject', {
+        status, raw, _ = self.request('/api/exams/exam-term-1/merge-subject', {
             'subject': '体育', 'filename': 'pe.xlsx', 'content': b64, 'include_in_total': True, 'preview_only': False,
         })
         self.assertEqual(status, 200)
         merged = json.loads(raw)
         self.assertTrue(merged['included_in_total'])
-        ana_with_pe = json.loads(self._req('/api/analyze', {'exam_id': 'exam-term-1'})[1])
+        ana_with_pe = json.loads(self.request('/api/analyze', {'exam_id': 'exam-term-1'})[1])
         self.assertIn('体育', ana_with_pe['subjects'])
         self.assertIn('体育', ana_with_pe['rules']['total_subjects'])
         s1_with = next(s for s in ana_with_pe['students'] if s['name'] == '张一')
         self.assertEqual(s1_with['total'], 120 + 130 + 125 + 85 + 75 + 48)
 
         # 6. One-click toggle PE out of total -> total excludes PE while keeping PE column!
-        status, raw, _ = self._req('/api/exams/exam-term-1/toggle-subject-total', {'subject': '体育', 'include': False})
+        status, raw, _ = self.request('/api/exams/exam-term-1/toggle-subject-total', {'subject': '体育', 'include': False})
         self.assertEqual(status, 200)
-        ana_no_pe = json.loads(self._req('/api/analyze', {'exam_id': 'exam-term-1'})[1])
+        ana_no_pe = json.loads(self.request('/api/analyze', {'exam_id': 'exam-term-1'})[1])
         self.assertIn('体育', ana_no_pe['subjects'])
         self.assertNotIn('体育', ana_no_pe['rules']['total_subjects'])
         s1_no = next(s for s in ana_no_pe['students'] if s['name'] == '张一')

@@ -3,15 +3,11 @@ from __future__ import annotations
 
 import io
 import json
-import tempfile
 import unittest
-import urllib.request
 import zipfile
-from pathlib import Path
 
 import class_brief
-import server
-import store
+from tests.support import LiveServerTestCase
 
 
 def _make_dataset(rows: list[dict], exam_name: str = '期中考试', date: str = '2026-11-20') -> dict:
@@ -83,37 +79,7 @@ class DistributionShapeTests(unittest.TestCase):
         self.assertEqual(bal['type'], 'balanced')
 
 
-class P0ApiIntegrationTests(unittest.TestCase):
-    def setUp(self):
-        self.tmpdir = tempfile.TemporaryDirectory()
-        self.old_data = store.DATA
-        store.DATA = Path(self.tmpdir.name)
-        server.invalidate_cache()
-        store.init_db()
-        self.httpd = server.ThreadingHTTPServer(('127.0.0.1', 0), server.Handler)
-        self.port = self.httpd.server_address[1]
-        import threading
-        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
-        self.thread.start()
-
-    def tearDown(self):
-        self.httpd.shutdown()
-        self.httpd.server_close()
-        store.DATA = self.old_data
-        server.invalidate_cache()
-        self.tmpdir.cleanup()
-
-    def _req(self, path: str, body: dict | None = None):
-        url = f'http://127.0.0.1:{self.port}{path}'
-        headers = {'Origin': f'http://127.0.0.1:{self.port}'}
-        data = None
-        if body is not None:
-            data = json.dumps(body, ensure_ascii=False).encode('utf-8')
-            headers['Content-Type'] = 'application/json'
-        req = urllib.request.Request(url, data=data, headers=headers)
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            return resp.status, resp.read(), resp.headers
-
+class P0ApiIntegrationTests(LiveServerTestCase):
     def test_brief_includes_distribution_shape_and_student_cards_zip_is_isolated(self):
         # Build 2 classes: 01班 has mid-upper body + steep low tail (tail_heavy); 02班 holds top slots
         rows = []
@@ -141,12 +107,12 @@ class P0ApiIntegrationTests(unittest.TestCase):
                 idx += 1
 
         ds = _make_dataset(rows)
-        status, raw, _ = self._req('/api/exams', {'dataset': ds})
+        status, raw, _ = self.request('/api/exams', {'dataset': ds})
         self.assertEqual(status, 200)
         exam_id = json.loads(raw)['id']
 
         # 1. Verify class_brief exposes median, mean_median_gap, distribution_shape
-        status, raw, _ = self._req('/api/class-brief', {'exam_id': exam_id, 'class': '01'})
+        status, raw, _ = self.request('/api/class-brief', {'exam_id': exam_id, 'class': '01'})
         self.assertEqual(status, 200)
         brief = json.loads(raw)
         hl = brief['headline']
@@ -157,7 +123,7 @@ class P0ApiIntegrationTests(unittest.TestCase):
         self.assertTrue(any('分布形态判型' in p for p in hl['talking_points']))
 
         # 2. Verify /api/student-cards includes data_version, edit_count, and class_mean
-        status, raw, _ = self._req('/api/student-cards', {'exam_id': exam_id, 'class': '01'})
+        status, raw, _ = self.request('/api/student-cards', {'exam_id': exam_id, 'class': '01'})
         self.assertEqual(status, 200)
         cards_res = json.loads(raw)
         self.assertEqual(cards_res['meta']['data_version'], 1)
@@ -165,7 +131,7 @@ class P0ApiIntegrationTests(unittest.TestCase):
         self.assertIsNotNone(cards_res['cards'][0]['subjects'][0]['class_mean'])
 
         # 3. Verify GET /api/exams/<id>/student-cards.zip (hide_score=1)
-        status, zip_bytes, headers = self._req(
+        status, zip_bytes, headers = self.request(
             f'/api/exams/{exam_id}/student-cards.zip?class=01&hide_rank=1&hide_score=1'
         )
         self.assertEqual(status, 200)

@@ -4,17 +4,12 @@ from __future__ import annotations
 import base64
 import io
 import json
-import tempfile
-import threading
 import unittest
-import urllib.request
-from pathlib import Path
 
 import openpyxl
 
 import item_analysis
-import server
-import store
+from tests.support import LiveServerTestCase
 import workbook
 
 
@@ -65,36 +60,7 @@ class ItemAnalysisUnitTests(unittest.TestCase):
         self.assertIn('排查建议', str(ctx.exception))
 
 
-class P1P2ApiIntegrationTests(unittest.TestCase):
-    def setUp(self):
-        self.tmpdir = tempfile.TemporaryDirectory()
-        self.old_data = store.DATA
-        store.DATA = Path(self.tmpdir.name)
-        server.invalidate_cache()
-        store.init_db()
-        self.httpd = server.ThreadingHTTPServer(('127.0.0.1', 0), server.Handler)
-        self.port = self.httpd.server_address[1]
-        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
-        self.thread.start()
-
-    def tearDown(self):
-        self.httpd.shutdown()
-        self.httpd.server_close()
-        store.DATA = self.old_data
-        server.invalidate_cache()
-        self.tmpdir.cleanup()
-
-    def _req(self, path: str, body: dict | None = None):
-        url = f'http://127.0.0.1:{self.port}{path}'
-        headers = {'Origin': f'http://127.0.0.1:{self.port}'}
-        data = None
-        if body is not None:
-            data = json.dumps(body, ensure_ascii=False).encode('utf-8')
-            headers['Content-Type'] = 'application/json'
-        req = urllib.request.Request(url, data=data, headers=headers)
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            return resp.status, resp.read(), resp.headers
-
+class P1P2ApiIntegrationTests(LiveServerTestCase):
     def test_cross_exam_alerts_profile_headline_and_item_analysis_api(self):
         # 3 exams where S01 drops steadily (#1 -> #4 -> #7 out of 8) to trigger alert
         def make_exam(eid: str, name: str, date: str, s1_score: int) -> dict:
@@ -114,12 +80,12 @@ class P1P2ApiIntegrationTests(unittest.TestCase):
                 'rows': rows, 'warnings': [], 'mapping': {},
             }
 
-        e1 = json.loads(self._req('/api/exams', {'dataset': make_exam('e1', '一模', '2026-09-10', 135)})[1])['id']
-        e2 = json.loads(self._req('/api/exams', {'dataset': make_exam('e2', '二模', '2026-10-10', 118)})[1])['id']
-        e3 = json.loads(self._req('/api/exams', {'dataset': make_exam('e3', '三模', '2026-11-10', 95)})[1])['id']
+        e1 = json.loads(self.request('/api/exams', {'dataset': make_exam('e1', '一模', '2026-09-10', 135)})[1])['id']
+        e2 = json.loads(self.request('/api/exams', {'dataset': make_exam('e2', '二模', '2026-10-10', 118)})[1])['id']
+        e3 = json.loads(self.request('/api/exams', {'dataset': make_exam('e3', '三模', '2026-11-10', 95)})[1])['id']
 
         # 1. History API returns alerts & alert_summary
-        status, raw, _ = self._req('/api/history', {'grade': '初三', 'exam_ids': [e1, e2, e3], 'weights': {}})
+        status, raw, _ = self.request('/api/history', {'grade': '初三', 'exam_ids': [e1, e2, e3], 'weights': {}})
         self.assertEqual(status, 200)
         hist = json.loads(raw)
         self.assertGreaterEqual(hist['alert_summary']['total'], 1)
@@ -129,18 +95,18 @@ class P1P2ApiIntegrationTests(unittest.TestCase):
         self.assertGreaterEqual(alert_s1['consec_drops'], 2)
 
         # 2. Student profile returns one-sentence headline_summary
-        status, raw, _ = self._req('/api/students/profile?student_id=S01')
+        status, raw, _ = self.request('/api/students/profile?student_id=S01')
         self.assertEqual(status, 200)
         prof = json.loads(raw)
         self.assertIn('headline_summary', prof['student'])
         self.assertIn('近 3 场', prof['student']['headline_summary'])
 
         # 3. Item-analysis template, import, query, and delete
-        status, tpl_bytes, _ = self._req('/api/templates/item-scores.xlsx')
+        status, tpl_bytes, _ = self.request('/api/templates/item-scores.xlsx')
         self.assertEqual(status, 200)
         self.assertTrue(len(tpl_bytes) > 1000)
 
-        status, raw, _ = self._req(
+        status, raw, _ = self.request(
             f'/api/exams/{e3}/item-analyses/import',
             {'subject': '数学', 'filename': 'math_tpl.xlsx', 'content': base64.b64encode(tpl_bytes).decode('ascii')},
         )
@@ -150,15 +116,15 @@ class P1P2ApiIntegrationTests(unittest.TestCase):
         self.assertEqual(imp['analysis']['subject'], '数学')
         self.assertEqual(imp['analysis']['summary']['item_count'], 5)
 
-        status, raw, _ = self._req(f'/api/exams/{e3}/item-analyses')
+        status, raw, _ = self.request(f'/api/exams/{e3}/item-analyses')
         self.assertEqual(status, 200)
         fetched = json.loads(raw)
         self.assertEqual(len(fetched['subjects']), 1)
         self.assertEqual(fetched['analysis']['subject'], '数学')
 
-        status, raw, _ = self._req(f'/api/exams/{e3}/item-analyses/delete', {'subject': '数学'})
+        status, raw, _ = self.request(f'/api/exams/{e3}/item-analyses/delete', {'subject': '数学'})
         self.assertEqual(status, 200)
-        fetched2 = json.loads(self._req(f'/api/exams/{e3}/item-analyses')[1])
+        fetched2 = json.loads(self.request(f'/api/exams/{e3}/item-analyses')[1])
         self.assertEqual(len(fetched2['subjects']), 0)
 
 
