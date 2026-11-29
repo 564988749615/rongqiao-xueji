@@ -458,3 +458,15 @@ class ExamOrderTests(LiveServerTestCase):
         self.assertEqual([x['id'] for x in self.call('/api/trends?grade=%E5%88%9D%E4%B8%80')['exams']], ids)
         history = self.call('/api/history', dict(grade='初一', exam_ids=ids[::-1]))
         self.assertEqual([x['id'] for x in history['exams']], ids)
+
+
+class HostCheckTests(LiveServerTestCase):
+    def test_foreign_host_header_is_rejected(self):
+        for path, body in (('/api/backup', None), ('/api/exams', {})):
+            with self.assertRaises(HTTPError) as ctx:
+                self.request(path, body, headers={'Host': 'evil.example', 'Origin': 'http://evil.example'})
+            self.assertEqual(ctx.exception.code, 403)
+
+    def test_localhost_alias_is_served(self):
+        status, _, _ = self.request('/api/health', headers={'Host': f'localhost:{self.port}'})
+        self.assertEqual(status, 200)

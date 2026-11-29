@@ -1159,10 +1159,20 @@ class Handler(BaseHTTPRequestHandler):
             print(f'{method} failed: {type(exc).__name__}: {str(exc)[:180]}', file=sys.stderr)
             self.error(self._FAILURE_MESSAGES[method], 500)
 
+    def _trusted_host(self) -> bool:
+        """Only loopback host names are served; blocks DNS-rebinding pages from reading local records."""
+        host = (self.headers.get('Host') or '').strip().lower()
+        port = self.server.server_address[1]
+        return host in {f'127.0.0.1:{port}', f'localhost:{port}', f'[::1]:{port}'}
+
     def do_GET(self):
+        if not self._trusted_host():
+            return self.error('仅允许通过本机地址访问。', 403)
         self.respond('GET', self._get)
 
     def do_POST(self):
+        if not self._trusted_host():
+            return self.error('仅允许通过本机地址访问。', 403)
         self.respond('POST', self._post)
 
     def _get(self):

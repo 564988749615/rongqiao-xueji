@@ -38,6 +38,7 @@ tests/check.sh --ui            # 另加 5 套浏览器验收（需本机 Chrome 
 | E19 | 考试时间顺序 3 种定义（rowid / 随机 id / history 自排），同日考试顺序不稳定 | store/history | ✅ 批次 10 |
 | E20 | 版本号三处定义（常量 / HTTP 头 / 打包 plist） | server/打包 | ✅ 批次 11 |
 | E21 | API.md 落后路由表 27 个接口；README 目录说明过时 | API.md/README | ✅ 批次 11 |
+| E22 | 未校验 Host，DNS 重绑定可读取本机全部成绩 | server.py | ✅ 批次 12 |
 | E14 | 浏览器验收脚本腐化（2/4 在 HEAD 失败；quick 脚本默认端口写死） | tests/*.cjs | ✅ 批次 5 |
 
 ## 任务池（按价值/风险排序）
@@ -145,3 +146,6 @@ tests/check.sh --ui            # 另加 5 套浏览器验收（需本机 Chrome 
 ### 批次 11 · 配置与文档契约（ADR-010、ADR-011）
 - `server.VERSION` 为唯一版本号（HTTP 头派生、打包脚本读取、仓库 Info.plist 测试钉住）；`DEFAULT_PORT` 常量化。
 - API.md 补齐 27 个接口与错误约定，`ApiDocumentationRules` 保证路由与文档双向一致；README 目录改为指向架构地图。
+
+### 批次 12 · 回环主机校验（ADR-012）
+- 所有 GET/POST 先校验 Host 为本机回环地址；新增 `HostCheckTests`。`tests/check.sh --replay --ui` 全部通过。

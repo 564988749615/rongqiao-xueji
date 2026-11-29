@@ -134,3 +134,12 @@ CSV 解码与 xlsx 打开。行为分裂：只有两条路径支持加密文件�
 
 `API.md` 曾落后路由表 27 个接口。现补齐，并由 `ApiDocumentationRules` 要求：每个 `@route` 都能匹配文档中的某个示例路径，
 文档中的每个接口都有对应路由。新增或删除接口必须同时改文档。
+
+## ADR-012 只服务回环主机名（已采纳）
+
+**背景**：POST 只校验 `Origin` 与 `Host` 一致，未校验 `Host` 本身。DNS 重绑定页面可让两者都是攻击者域名，从而读写本机档案
+（包括 `GET /api/backup` 全量学生成绩）。
+
+**决策**：所有请求先校验 `Host ∈ {127.0.0.1, localhost, [::1]}:<端口>`，否则 403。原有 Origin / Content-Type / 体积校验保留。
+
+**防回归**：`tests/test_service.py::HostCheckTests`。
