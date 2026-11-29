@@ -336,10 +336,10 @@ def replace_exam_snapshot(conn: sqlite3.Connection, item: dict, *, created_at: s
     )
 
 
-_UPDATABLE_EXAM_COLUMNS = {
+_UPDATABLE_EXAM_COLUMNS = frozenset({
     'dataset', 'rules', 'name', 'grade', 'term', 'exam_date', 'archived', 'published_at',
     'subject_count', 'edit_count', 'data_version', 'updated_at',
-}
+})
 
 
 def update_exam(conn: sqlite3.Connection, exam_id: str, **columns) -> None:

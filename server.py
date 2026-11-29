@@ -5,7 +5,6 @@ import argparse
 import base64
 import binascii
 from collections import OrderedDict
-import copy
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -678,7 +677,7 @@ def post_score_import(req, exam_id):
     with store.db() as conn:
         dataset = score_edits.effective_dataset(conn, row)
         matched, unmatched = score_edits.match_correction_rows(parsed_rows, dataset, json.loads(row['rules']))
-        result = score_edits.preview(conn, row, matched) if matched else copy.deepcopy(score_edits.EMPTY_PREVIEW)
+        result = score_edits.preview(conn, row, matched) if matched else score_edits.empty_preview()
     result.update(matched_edits=matched, unmatched=unmatched, reason=str(req.payload.get('reason') or '').strip()[:200])
     return result
 

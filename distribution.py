@@ -1,6 +1,7 @@
 """Role-based safe distribution: per-class ZIP bundles and zero-exposure student diagnostic cards."""
 from __future__ import annotations
 
+from types import MappingProxyType
 import html
 import io
 import math
@@ -13,7 +14,7 @@ from exporter import COLORS, fill, font, safe_cell, version_label, workbook_byte
 from history import calc_pr, calc_t_score
 
 # Polyphonic Chinese surname overrides mapped to GB2312 Level-1 homophones for accurate Pinyin sorting
-_SURNAME_PINYIN_MAP = {
+_SURNAME_PINYIN_MAP = MappingProxyType({
     '仇': '秋', '单': '山', '解': '谢', '查': '扎', '区': '欧',
     '朴': '飘', '乐': '月', '盖': '哥', '柏': '白', '翟': '宅',
     '折': '蛇', '员': '云', '冼': '显', '尉': '玉', '覃': '秦',
@@ -22,7 +23,7 @@ _SURNAME_PINYIN_MAP = {
     '燕': '烟', '俞': '鱼', '臧': '脏', '竺': '竹', '贾': '假',
     '褚': '楚', '逄': '旁', '阚': '看', '谌': '陈', '宿': '素',
     '盛': '胜', '纪': '记', '隗': '伟', '万': '万',
-}
+})
 
 
 def surname_sort_key(name: str) -> tuple:

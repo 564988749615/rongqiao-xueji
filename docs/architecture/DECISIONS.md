@@ -182,3 +182,18 @@ CSV 解码与 xlsx 打开。行为分裂：只有两条路径支持加密文件�
 其余约 40 个一次性浅色调为各组件私有色，是否提升为令牌随设计方向（P-1）决定。打印窗口是不加载 common.css 的独立文档，保留字面色值。
 
 **防回归**：`FrontendRules.test_css_uses_tokens_for_token_colours`、`test_every_design_token_is_used`。
+
+## ADR-017 共享可变状态：常量不可变，运行时状态登记所有者（已采纳）
+
+**审计结果**：Python 依赖图无环（`LayeringRules.test_dependency_table_is_acyclic` 证明允许表本身无环，实际导入是其子集）。
+模块级可变对象中，真正的运行时状态只有两个：`server._ANALYSIS_CACHE`（`_CACHE_LOCK` 保护，键含数据版本与口径）与
+`server._ROUTES`（导入时由 `@route` 填充，之后只读）；`store.DATA` 仅由测试夹具重绑定。其余 30 余个“常量”却是 list/set/dict，
+任何调用方都能意外改写全局默认值——例如 `class_brief` 以 `... or TEMPLATE1_LEADER_TOP` 把模块列表本身放进响应；
+`score_edits.EMPTY_PREVIEW` 依赖服务端记得 `deepcopy`；`SUBJECT_ALIASES` 在导入时被二次 `update`。
+
+**决策**：常量一律不可变（tuple / frozenset / `MappingProxyType`）；`EMPTY_PREVIEW` 改为 `empty_preview()` 每次返回新对象
+（删除服务端的 deepcopy 补丁）；`SUBJECT_ALIASES` 一次性构造。分析缓存对象在请求间共享，所有消费者只读。
+
+**防回归**：`SharedStateRules`（模块常量必须不可变、运行时状态须登记、禁止 `global` 重绑定）；
+`AnalysisCacheIsolationTests` 调用全部分析消费接口后断言缓存对象未被修改（注入一次改写可使其失败，已验证）。
+API 回放与改前逐字一致。

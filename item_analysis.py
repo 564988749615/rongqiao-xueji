@@ -13,8 +13,8 @@ from workbook import CLASS_HEADERS, EXAM_ID_HEADERS, ID_HEADERS, NAME_HEADERS, c
 _ROW_KEY_HEADERS = ID_HEADERS | EXAM_ID_HEADERS | {'学生编码', '编码', 'id', 'student_id'}
 _NAME_HEADERS = NAME_HEADERS | {'name'}
 _CLASS_HEADERS = CLASS_HEADERS | {'class'}
-_SKIP_HEADERS = {'总分', '客观题总分', '主观题总分', '名次', '排名', '班排', '校排', '年级排名', '备注', '序号', '等级'}
-_FULL_MARK_ROW_LABELS = {'满分', '分值', '本题满分', '小题满分', '标准分值'}
+_SKIP_HEADERS = frozenset({'总分', '客观题总分', '主观题总分', '名次', '排名', '班排', '校排', '年级排名', '备注', '序号', '等级'})
+_FULL_MARK_ROW_LABELS = frozenset({'满分', '分值', '本题满分', '小题满分', '标准分值'})
 _FULL_MARK_RE = re.compile(r'[（(]\s*(?:满分|分值)?\s*(\d+(?:\.\d+)?)\s*分?\s*[）)]\s*$')
 
 

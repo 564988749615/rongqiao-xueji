@@ -7,11 +7,11 @@ import math
 from engine import cutoff as calc_cutoff, mean_std, rank_position, rounded
 from workbook import class_sort_key, normalize_class, subject_sort_key
 
-TEMPLATE1_LEADER_TOP = [50, 100, 200, 300, 400, 500, 600, 700, 800]
-TEMPLATE1_TEACHER_TOP = [200, 300, 400, 500, 600, 700, 800]
-TEMPLATE2_SUBJECT_TOP = [100, 150, 200, 250, 300, 350, 400, 450, 500]
-ALL_TRACKED_TOP = sorted(set(TEMPLATE1_LEADER_TOP) | set(TEMPLATE2_SUBJECT_TOP))
-WEAK_RANK_CUTOFFS = [200, 400, 600]
+TEMPLATE1_LEADER_TOP = (50, 100, 200, 300, 400, 500, 600, 700, 800)
+TEMPLATE1_TEACHER_TOP = (200, 300, 400, 500, 600, 700, 800)
+TEMPLATE2_SUBJECT_TOP = (100, 150, 200, 250, 300, 350, 400, 450, 500)
+ALL_TRACKED_TOP = tuple(sorted(set(TEMPLATE1_LEADER_TOP) | set(TEMPLATE2_SUBJECT_TOP)))
+WEAK_RANK_CUTOFFS = (200, 400, 600)
 
 
 def _eval_ratio(analysis: dict, ratio: float) -> dict:

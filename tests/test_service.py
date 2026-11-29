@@ -470,3 +470,33 @@ class HostCheckTests(LiveServerTestCase):
     def test_localhost_alias_is_served(self):
         status, _, _ = self.request('/api/health', headers={'Host': f'localhost:{self.port}'})
         self.assertEqual(status, 200)
+
+
+class AnalysisCacheIsolationTests(LiveServerTestCase):
+    """Cached analyses are shared by all requests; no consumer may mutate them (ADR-017)."""
+
+    def test_consumers_leave_cached_analysis_untouched(self):
+        def csv(shift):
+            rows = [f'0{c},S{c}{i},学生{c}{i},{60 + (i * 7 + shift) % 40},{55 + (i * 5 + shift) % 45}'
+                    for c in (1, 2) for i in range(8)]
+            return '班级,学号,姓名,语文,数学\n' + '\n'.join(rows) + '\n'
+        ids = []
+        for k, date in enumerate(('2026-09-01', '2026-10-01')):
+            ds = self.call('/api/import', dict(filename='a.csv', content=base64.b64encode(csv(k * 9).encode()).decode(),
+                                               metadata=dict(name=f'考{k}', grade='初二', date=date)))
+            ids.append(self.call('/api/exams', dict(dataset=ds))['id'])
+        row = store.get_exam(ids[1])
+        cached = server.exam_analysis(row, include_tables=False)
+        snapshot = copy.deepcopy(cached)
+        self.call('/api/class-brief', dict(exam_id=ids[1], all_classes=True))
+        self.call('/api/student-cards', dict(exam_id=ids[1], **{'class': '01'}))
+        self.call('/api/history', dict(grade='初二', exam_ids=ids))
+        self.call('/api/trends?grade=%E5%88%9D%E4%BA%8C')
+        self.call('/api/school')
+        self.call('/api/students/search?q=%E5%AD%A6%E7%94%9F')
+        self.call('/api/students/profile?grade=%E5%88%9D%E4%BA%8C&student_id=student:S10')
+        self.request(f'/api/exams/{ids[1]}/class-packages.zip')
+        self.request(f'/api/exams/{ids[1]}/student-cards.zip')
+        self.request(f'/api/exams/{ids[1]}/class-abc.zip')
+        self.assertIs(server.exam_analysis(row, include_tables=False), cached)
+        self.assertEqual(cached, snapshot)

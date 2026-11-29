@@ -6,6 +6,7 @@ Uses only Python standard library modules so standalone desktop builds stay self
 """
 from __future__ import annotations
 
+from types import MappingProxyType
 from datetime import datetime, timezone
 import gzip
 import hashlib
@@ -19,13 +20,13 @@ from urllib.request import Request, urlopen
 import xml.etree.ElementTree as ET
 
 
-BITIFUL_PRESET = {
+BITIFUL_PRESET = MappingProxyType({
     'provider': 'bitiful',
     'endpoint': 'https://s3.bitiful.net',
     'region': 'cn-east-1',
     'path_style': True,
     'prefix': 'rongqiao-xueji/',
-}
+})
 
 DEFAULT_TIMEOUT = 25
 MAX_SNAPSHOT_BYTES = 64 * 1024 * 1024
@@ -240,7 +241,7 @@ def _extract_s3_error(raw_body: bytes) -> tuple[str, str]:
 
 # Transient failures (throttling, 5xx, network) are retried; all operations used here are idempotent.
 RETRY_DELAYS = (0.5, 1.5)
-_TRANSIENT_STATUS = {429, 500, 502, 503, 504}
+_TRANSIENT_STATUS = frozenset({429, 500, 502, 503, 504})
 
 
 def _send_once(cfg, method, key, *, query, body, content_type, timeout):

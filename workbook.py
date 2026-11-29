@@ -1,6 +1,7 @@
 """Read score workbooks without altering the uploaded source."""
 from __future__ import annotations
 
+from types import MappingProxyType
 import math
 import re
 import uuid
@@ -12,25 +13,29 @@ from typing import Any
 from tabular import MAX_COLUMNS, XLSX_SUFFIXES, decode_csv, open_xlsx, read_rows, sheet_rows
 
 
-SUBJECT_ORDER = ["语文", "数学", "英语", "物理", "化学", "政治", "历史", "地理", "生物", "体育", "信息技术", "科学", "音乐", "美术", "劳动"]
-SUBJECT_ALIASES = {s: s for s in SUBJECT_ORDER}
+SUBJECT_ORDER = ("语文", "数学", "英语", "物理", "化学", "政治", "历史", "地理", "生物", "体育", "信息技术", "科学", "音乐", "美术", "劳动")
+# Header text -> canonical subject: every canonical name maps to itself, plus common synonyms.
+SUBJECT_ALIASES = MappingProxyType({
+    **{s: s for s in SUBJECT_ORDER},
+    **{"道德与法治": "政治", "道法": "政治", "道德法治": "政治", "思品": "政治", "思想品德": "政治", "政治与法治": "政治", "外语": "英语", "信息科技": "信息技术"},
+})
 
 
 def subject_sort_key(subject: str) -> tuple:
     """Canonical subject display order: built-in order first, then custom subjects by name."""
     return (0, SUBJECT_ORDER.index(subject)) if subject in SUBJECT_ORDER else (1, subject)
 
-SUBJECT_ALIASES.update({"道德与法治": "政治", "道法": "政治", "道德法治": "政治", "思品": "政治", "思想品德": "政治", "政治与法治": "政治", "外语": "英语", "信息科技": "信息技术"})
-CLASS_HEADERS = {"班级", "班号", "班别", "行政班", "教学班", "班级名称", "班"}
-NAME_HEADERS = {"姓名", "学生姓名", "名字", "学生"}
-ID_HEADERS = {"学号", "学生编号", "学生id", "学生代码", "学籍号", "学籍号码"}
-EXAM_ID_HEADERS = {"考号", "准考证号", "考试号", "考试编号"}
-SUMMARY_WORDS = {"合计", "总计", "平均", "平均分", "年级", "全年级", "全校", "汇总", "年级平均", "全校平均", "总平均"}
-IGNORED_HEADERS = {"序号", "编号", "性别", "备注", "说明", "状态", "类别", "层次", "选科", "组合", "学校", "校区", "年级", "届别", "考场", "座号", "座位号"}
+
+CLASS_HEADERS = frozenset({"班级", "班号", "班别", "行政班", "教学班", "班级名称", "班"})
+NAME_HEADERS = frozenset({"姓名", "学生姓名", "名字", "学生"})
+ID_HEADERS = frozenset({"学号", "学生编号", "学生id", "学生代码", "学籍号", "学籍号码"})
+EXAM_ID_HEADERS = frozenset({"考号", "准考证号", "考试号", "考试编号"})
+SUMMARY_WORDS = frozenset({"合计", "总计", "平均", "平均分", "年级", "全年级", "全校", "汇总", "年级平均", "全校平均", "总平均"})
+IGNORED_HEADERS = frozenset({"序号", "编号", "性别", "备注", "说明", "状态", "类别", "层次", "选科", "组合", "学校", "校区", "年级", "届别", "考场", "座号", "座位号"})
 DERIVED_TOKENS = ("排名", "名次", "等级", "得分率", "平均", "总分", "总成绩", "标准分", "赋分", "进退", "弱科", "薄弱", "达标", "集中", "优生")
-MISSING_WORDS = {"", "缺考", "缺", "未考", "旷考", "缓考", "免考", "未录入", "缺失", "待录入", "无", "--", "-", "—", "/", "na", "n/a", "null", "none"}
+MISSING_WORDS = frozenset({"", "缺考", "缺", "未考", "旷考", "缓考", "免考", "未录入", "缺失", "待录入", "无", "--", "-", "—", "/", "na", "n/a", "null", "none"})
 MAX_ROWS = 50000
-_CN_DIGITS = {"一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+_CN_DIGITS = MappingProxyType({"一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9})
 
 
 def _cn_int(token: str) -> int | None:
@@ -340,8 +345,8 @@ def class_sort_key(cls: str) -> tuple:
     return (0, int(cls)) if cls.isdigit() else (1, cls)
 
 
-HOMEROOM_HEADERS = {"班主任", "班主", "班主任姓名"}
-EXAM_NAME_HEADERS = {"考试名称", "考试", "测验名称", "考试名"}
+HOMEROOM_HEADERS = frozenset({"班主任", "班主", "班主任姓名"})
+EXAM_NAME_HEADERS = frozenset({"考试名称", "考试", "测验名称", "考试名"})
 
 
 def _find_teacher_header(rows: list[list[Any]]) -> tuple[int, dict] | None:

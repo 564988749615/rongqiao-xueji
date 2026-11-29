@@ -7,6 +7,7 @@ record / revoke / unlock audit trail.
 """
 from __future__ import annotations
 
+from types import MappingProxyType
 from collections import OrderedDict
 from decimal import Decimal, InvalidOperation
 import json
@@ -19,13 +20,17 @@ import store
 from workbook import normalize_class
 
 MAX_EDITS_PER_REQUEST = 500
-EMPTY_PREVIEW = {
-    'students': [],
-    'cutoffs': {},
-    'classes': [],
-    'summary': {'edited_cells': 0, 'students_rank_changed': 0, 'students_grade_changed': 0, 'cutoffs_changed': 0},
-    'warnings': [],
-}
+
+
+def empty_preview() -> dict:
+    """Preview payload when a correction file matched no student (a fresh dict each call)."""
+    return {
+        'students': [],
+        'cutoffs': {},
+        'classes': [],
+        'summary': {'edited_cells': 0, 'students_rank_changed': 0, 'students_grade_changed': 0, 'cutoffs_changed': 0},
+        'warnings': [],
+    }
 
 
 def effective_dataset(
@@ -98,7 +103,7 @@ def _revocable_edit(conn: sqlite3.Connection, exam_id: str, edit_id: str):
     return er
 
 
-_LOCK_WORDING = {'save': ('修改成绩', '更正成绩'), 'revoke': ('撤销修改', '撤销更正')}
+_LOCK_WORDING = MappingProxyType({'save': ('修改成绩', '更正成绩'), 'revoke': ('撤销修改', '撤销更正')})
 
 
 def ensure_editable(exam_row, action: str) -> None:

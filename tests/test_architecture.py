@@ -132,6 +132,15 @@ class LayeringRules(unittest.TestCase):
         },
     }
 
+    def test_dependency_table_is_acyclic(self):
+        # Real imports are a subset of ALLOWED_IMPORTS (next tests), so an acyclic table means an acyclic codebase.
+        remaining = {m: set(deps) for m, deps in self.ALLOWED_IMPORTS.items()}
+        while remaining:
+            leaves = [m for m, deps in remaining.items() if not deps & set(remaining)]
+            self.assertTrue(leaves, f'dependency cycle among {sorted(remaining)}')
+            for m in leaves:
+                del remaining[m]
+
     def test_every_module_is_registered(self):
         self.assertEqual(sorted(p.stem for p in PY_MODULES), sorted(self.ALLOWED_IMPORTS))
 
@@ -259,6 +268,39 @@ class ExcelStyleRules(unittest.TestCase):
                     yield node.lineno, repr(node.value[:30])
 
         self.assertEqual(offenders(rule), [], 'Use exporter.version_label(meta).')
+
+
+class SharedStateRules(unittest.TestCase):
+    """ADR-017: module-level state is either an immutable constant or one of the registered runtime owners."""
+
+    # The only mutable module-level objects, each with a single owner and documented concurrency rule.
+    RUNTIME_STATE = {
+        ('server.py', '_ANALYSIS_CACHE'),  # guarded by _CACHE_LOCK; keys include data_version and rules
+        ('server.py', '_ROUTES'),  # filled once at import by @route, read-only afterwards
+    }
+
+    def test_module_constants_are_immutable(self):
+        def rule(path, tree):
+            for node in tree.body:
+                target, value = (node.targets[0], node.value) if isinstance(node, ast.Assign) else (
+                    (node.target, node.value) if isinstance(node, ast.AnnAssign) else (None, None))
+                name = getattr(target, 'id', None)
+                if not name or value is None or (path.name, name) in self.RUNTIME_STATE:
+                    continue
+                mutable = isinstance(value, (ast.List, ast.Set, ast.Dict, ast.ListComp, ast.SetComp, ast.DictComp)) or (
+                    isinstance(value, ast.Call) and dotted(value.func) in ('list', 'set', 'dict', 'sorted', 'OrderedDict'))
+                if mutable:
+                    yield node.lineno, f'{name} is mutable (use tuple / frozenset / MappingProxyType)'
+
+        self.assertEqual(offenders(rule), [])
+
+    def test_no_global_rebinding(self):
+        def rule(path, tree):
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Global):
+                    yield node.lineno, f'global {node.names}'
+
+        self.assertEqual(offenders(rule), [], 'Module state is rebound only by its owner module (store.DATA by tests).')
 
 
 class LoggingRules(unittest.TestCase):

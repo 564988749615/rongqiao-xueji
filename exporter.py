@@ -5,6 +5,7 @@ takes fonts, colours and the formula-injection guard from here, so the printed l
 """
 from __future__ import annotations
 
+from types import MappingProxyType
 import io
 import json
 import re
@@ -14,7 +15,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 FONT_FAMILY = 'Microsoft YaHei'
-COLORS = {
+COLORS = MappingProxyType({
     'title': '684792',
     'muted': '73647F',
     'header_fill': 'EEE7F8',
@@ -24,7 +25,7 @@ COLORS = {
     'zebra': 'FAF8FD',
     'summary_fill': 'F8F6FC',
     'border': 'DCD6E8',
-}
+})
 
 
 def version_label(meta: dict) -> str:
@@ -154,7 +155,7 @@ def export_workbook(analysis: dict) -> bytes:
 # ---------------------------------------------------------------- import templates
 # Each template must round-trip through its parser (tests/test_templates.py).
 
-IMPORT_TEMPLATES = {
+IMPORT_TEMPLATES = MappingProxyType({
     'scores': dict(
         filename='融侨学迹_成绩导入模板.xlsx',
         sheet='原始成绩（示例）',
@@ -230,7 +231,7 @@ IMPORT_TEMPLATES = {
         widths=[14, 12, 10, 12],
         guide=None,
     ),
-}
+})
 
 
 def build_import_template(kind: str) -> tuple[str, bytes]:
