@@ -38,7 +38,7 @@ def safe_cell(value):
     """Cell value safe against spreadsheet formula injection; dicts/lists become JSON text."""
     if value is None or isinstance(value, (int, float, bool)):
         return value
-    text = json.dumps(value, ensure_ascii=False, separators=(',', ':')) if isinstance(value, (dict, list)) else str(value)
+    text = json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(',', ':')) if isinstance(value, (dict, list)) else str(value)
     return "'" + text if re.match(r'^\s*[=+@-]', text) else text
 
 
@@ -137,7 +137,7 @@ def export_workbook(analysis: dict) -> bytes:
         names.add(title)
         ws = wb.create_sheet(title)
         header_row = write_table_sheet(
-            ws, title=item.get('title', '报表'), subtitle=subtitle, note=item.get('note', ''), columns=cols, rows=rows,
+            ws, title=item.get('title', '报表'), subtitle=subtitle, note=item.get('note') or '', columns=cols, rows=rows,
         )
         last = get_column_letter(len(cols))
         ws.auto_filter.ref = f'A{header_row}:{last}{ws.max_row}'

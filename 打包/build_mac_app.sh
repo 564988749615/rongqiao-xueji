@@ -178,6 +178,7 @@ iconutil -c icns "$ICONSET" -o "$RESOURCES/AppIcon.icns"
 
 # 4. Write Info.plist (version comes from server.VERSION, the single source)
 APP_VERSION="$(sed -n "s/^VERSION = '\(.*\)'$/\1/p" "$PROJECT_ROOT/server.py")"
+[[ -n "$APP_VERSION" ]] || { print '构建失败：无法从 server.py 读取 VERSION。' >&2; exit 1; }
 cat > "$CONTENTS/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
