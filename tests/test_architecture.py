@@ -306,7 +306,7 @@ class SharedStateRules(unittest.TestCase):
 class ComplexityRules(unittest.TestCase):
     """ADR-019: no function may grow back into a multi-hundred-branch monster (class brief was 434)."""
 
-    CEILING = 110  # just above today's maximum (engine.analyze); lower it as hotspots are split, never raise it
+    CEILING = 80  # just above today's maximum (engine.analyze 78); lower it as hotspots are split, never raise it
 
     @staticmethod
     def complexity(fn) -> int:

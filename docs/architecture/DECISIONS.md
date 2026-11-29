@@ -221,4 +221,6 @@ API 回放与改前逐字一致。
 **验证**：264 份班情（首场/中间/末场 × 22 班 × 自定义与互换比例、指定对比考试、导师区间、任课教师）与原实现 JSON 完全一致；
 错误路径一致；API 回放与浏览器验收通过。模块内最大复杂度由 434 降至 69。
 
-**防回归**：`ComplexityRules`（任何函数复杂度 ≤ 110，只降不升；对原实现报 448）。
+**防回归**：`ComplexityRules`（上限只降不升；对原实现报 448）。随后 `engine.analyze` 拆出 `_student_record` / `_quality_warnings`，
+`history.calculate_history` 拆出 `_selected_exams` / `_with_composite` / `_early_warning`（28 组口径组合、10 组历次请求含 397 条预警与错误路径，
+输出均与原实现一致），全库最大复杂度 106 → 78，上限降至 80。

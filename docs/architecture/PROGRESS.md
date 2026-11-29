@@ -233,3 +233,4 @@ tests/check.sh --ui            # 另加 5 套浏览器验收（需本机 Chrome 
 - jscpd 全库仅余 2 处克隆（临界名单文本），已消除；提示词与打印输出哈希一致。
 - `build_class_brief` 按数据流拆为上下文 + 18 个分节函数，复杂度 434 → 模块最大 69；264 份班情逐一一致。
 - 新增 `ComplexityRules`（上限 110）。
+- 同法拆分 `engine.analyze`（106 → 78）与 `history.calculate_history`（94 → 低于 80），复杂度上限降为 80。

@@ -332,26 +332,50 @@ def _validate(dataset, rules):
     }
 
 
+def _student_record(row: dict, subjects: list[str], rules: dict) -> dict:
+    """Unranked student record: scores, total under the missing/zero policies, and eligibility status."""
+    scores = {s: row["scores"].get(s) for s in subjects}
+    missing = [s for s in rules["total_subjects"] if scores[s] is None]
+    all_missing = len(missing) == len(rules["total_subjects"])
+    total = None if missing and rules["missing_policy"] == "exclude_total" else float(sum((Decimal(str(scores[s] or 0)) for s in rules["total_subjects"]), Decimal(0)))
+    eligible = total is not None and not all_missing and (total > 0 or rules["zero_policy"] == "include")
+    status = "参与排名" if eligible else "总分科目缺分" if missing else "总分为0，按规则排除"
+    if eligible and missing:
+        status = "参与排名（缺分按0合计）"
+    return {"id": row["id"], "source_row": row.get("source_row"), "class": row["class"],
+            "name": str(row.get("name") or f"第{row.get('source_row', '')}行"), "scores": scores,
+            "total": total, "rank": None, "class_rank": None, "ranks": {}, "grades": {},
+            "levels": {}, "weak": [], "eligible": eligible, "status": status,
+            "identity_reliable": bool(row.get("identity_reliable", False))}
+
+
+def _quality_warnings(students: list[dict], rules: dict, n: int, full_marks_complete: bool) -> list[dict]:
+    """Data-quality notes shown with every analysis: exclusions, scores over full mark, tiny samples, policies."""
+    warnings = []
+    excluded_counts = Counter(s["status"] for s in students if not s["eligible"])
+    for reason, count in excluded_counts.items():
+        warnings.append({"level": "warning", "message": f"当前范围{count}人未参与总分、单科排名和分层：{reason}。"})
+    for subject, maximum in rules["full_marks"].items():
+        rows_over = [s for s in students if s["scores"][subject] is not None and s["scores"][subject] > maximum]
+        if rows_over:
+            warnings.append({"level": "error", "subject": subject, "message": f"{subject}有{len(rows_over)}人成绩超过所设满分{maximum}；成绩仍保留，请核对满分或原始分数。"})
+    if n and n * rules["cutoff_ratio"] < 1:
+        warnings.append({"level": "info", "message": "当前样本较少，比例对应位置不足1，参考位置按第1名处理。"})
+    if not full_marks_complete:
+        warnings.append({"level": "info", "message": "尚未确认全部总分科目的满分；只报告原始分数，不推算总分得分率。"})
+    if not n:
+        warnings.append({"level": "warning", "message": "当前规则下没有可参与排名的记录，请查看缺分和零分规则。"})
+    if rules["missing_policy"] == "zero":
+        warnings.append({"level": "info", "message": "已选择缺分按0合计；原始空值仍保留，缺失科目的单科排名与等级留空，不伪造单科0分。"})
+    return warnings
+
+
 def analyze(dataset: dict, rules: dict | None = None, include_tables: bool = True) -> dict:
     subjects, rules = _validate(dataset, rules)
     selected = [r for r in dataset["rows"] if rules["classes"] is None or r["class"] in rules["classes"]]
     classes = sorted({r["class"] for r in selected}, key=class_sort_key)
     warnings = [dict(w) for w in dataset.get("warnings", []) if isinstance(w, dict)]
-    students = []
-    for row in selected:
-        scores = {s: row["scores"].get(s) for s in subjects}
-        missing = [s for s in rules["total_subjects"] if scores[s] is None]
-        all_missing = len(missing) == len(rules["total_subjects"])
-        total = None if missing and rules["missing_policy"] == "exclude_total" else float(sum((Decimal(str(scores[s] or 0)) for s in rules["total_subjects"]), Decimal(0)))
-        eligible = total is not None and not all_missing and (total > 0 or rules["zero_policy"] == "include")
-        status = "参与排名" if eligible else "总分科目缺分" if missing else "总分为0，按规则排除"
-        if eligible and missing:
-            status = "参与排名（缺分按0合计）"
-        students.append({"id": row["id"], "source_row": row.get("source_row"), "class": row["class"],
-                         "name": str(row.get("name") or f"第{row.get('source_row', '')}行"), "scores": scores,
-                         "total": total, "rank": None, "class_rank": None, "ranks": {}, "grades": {},
-                         "levels": {}, "weak": [], "eligible": eligible, "status": status,
-                         "identity_reliable": bool(row.get("identity_reliable", False))})
+    students = [_student_record(row, subjects, rules) for row in selected]
     active = [s for s in students if s["eligible"]]
     n = len(active)
     rounding = rules["cutoff_rounding"]
@@ -423,21 +447,7 @@ def analyze(dataset: dict, rules: dict | None = None, include_tables: bool = Tru
     summary["score_rate"] = rounded(mean(totals) / total_full_mark * 100) if full_marks_complete and total_full_mark and totals else None
     for cls in class_stats:
         cls["score_rate"] = rounded(cls["mean"] / total_full_mark * 100) if full_marks_complete and cls["mean"] is not None and total_full_mark else None
-    excluded_counts = Counter(s["status"] for s in students if not s["eligible"])
-    for reason, count in excluded_counts.items():
-        warnings.append({"level": "warning", "message": f"当前范围{count}人未参与总分、单科排名和分层：{reason}。"})
-    for subject, maximum in rules["full_marks"].items():
-        rows_over = [s for s in students if s["scores"][subject] is not None and s["scores"][subject] > maximum]
-        if rows_over:
-            warnings.append({"level": "error", "subject": subject, "message": f"{subject}有{len(rows_over)}人成绩超过所设满分{maximum}；成绩仍保留，请核对满分或原始分数。"})
-    if n and n * rules["cutoff_ratio"] < 1:
-        warnings.append({"level": "info", "message": "当前样本较少，比例对应位置不足1，参考位置按第1名处理。"})
-    if not full_marks_complete:
-        warnings.append({"level": "info", "message": "尚未确认全部总分科目的满分；只报告原始分数，不推算总分得分率。"})
-    if not n:
-        warnings.append({"level": "warning", "message": "当前规则下没有可参与排名的记录，请查看缺分和零分规则。"})
-    if rules["missing_policy"] == "zero":
-        warnings.append({"level": "info", "message": "已选择缺分按0合计；原始空值仍保留，缺失科目的单科排名与等级留空，不伪造单科0分。"})
+    warnings.extend(_quality_warnings(students, rules, n, full_marks_complete))
     score_bins = build_score_bins(totals, rules["score_bin_step"])
     metadata = {key: str(dataset.get(key) or "") for key in ("name", "grade", "date", "filename")}
     analysis = {"dataset_id": dataset.get("id"), "engine_version": ENGINE_VERSION, "metadata": metadata, "rules": rules,
