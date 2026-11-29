@@ -11,6 +11,7 @@ from pathlib import Path
 
 import class_brief
 import server
+import store
 
 
 def _make_dataset(rows: list[dict], exam_name: str = '期中考试', date: str = '2026-11-20') -> dict:
@@ -85,10 +86,10 @@ class DistributionShapeTests(unittest.TestCase):
 class P0ApiIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.tmpdir = tempfile.TemporaryDirectory()
-        self.old_data = server.DATA
-        server.DATA = Path(self.tmpdir.name)
+        self.old_data = store.DATA
+        store.DATA = Path(self.tmpdir.name)
         server.invalidate_cache()
-        server.init_db()
+        store.init_db()
         self.httpd = server.ThreadingHTTPServer(('127.0.0.1', 0), server.Handler)
         self.port = self.httpd.server_address[1]
         import threading
@@ -98,7 +99,7 @@ class P0ApiIntegrationTests(unittest.TestCase):
     def tearDown(self):
         self.httpd.shutdown()
         self.httpd.server_close()
-        server.DATA = self.old_data
+        store.DATA = self.old_data
         server.invalidate_cache()
         self.tmpdir.cleanup()
 

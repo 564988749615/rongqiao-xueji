@@ -19,7 +19,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / '.runtime'))
 
+import score_edits
 import server
+import store
 
 
 def _sample_dataset(exam_id: str = 'exam-edit-1', name: str = '初三测试一', date: str = '2026-10-15') -> dict:
@@ -46,9 +48,9 @@ def _sample_dataset(exam_id: str = 'exam-edit-1', name: str = '初三测试一',
 class ScoreEditsBaseTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.old_data = server.DATA
-        server.DATA = Path(self.tmp.name)
-        server.init_db()
+        self.old_data = store.DATA
+        store.DATA = Path(self.tmp.name)
+        store.init_db()
         self.httpd = ThreadingHTTPServer(('127.0.0.1', 0), server.Handler)
         self.port = self.httpd.server_address[1]
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
@@ -57,7 +59,7 @@ class ScoreEditsBaseTest(unittest.TestCase):
     def tearDown(self):
         self.httpd.shutdown()
         self.httpd.server_close()
-        server.DATA = self.old_data
+        store.DATA = self.old_data
         server.invalidate_cache()
         self.tmp.cleanup()
 
@@ -105,7 +107,7 @@ class Task1EffectiveDatasetTests(ScoreEditsBaseTest):
         self.assertEqual(saved['published_at'], '')
 
         # Insert 1st edit directly into score_edits
-        with server.db() as conn:
+        with store.db() as conn:
             conn.execute(
                 '''INSERT INTO score_edits(
                      id, exam_id, row_id, source_row, subject, old_value, new_value,
@@ -114,7 +116,7 @@ class Task1EffectiveDatasetTests(ScoreEditsBaseTest):
                 ('edit-1', ds['id'], 'student:102', 3, '数学', 118.0, 126.0, '复核更正', '', 'batch-1', '2026-10-16T08:00:00Z'),
             )
             row = conn.execute('SELECT * FROM exams WHERE id=?', (ds['id'],)).fetchone()
-            eff = server.effective_dataset(conn, row)
+            eff = score_edits.effective_dataset(conn, row)
             raw = json.loads(row['dataset'])
 
         # Effective dataset has 126.0 while raw dataset remains 118
@@ -124,7 +126,7 @@ class Task1EffectiveDatasetTests(ScoreEditsBaseTest):
         self.assertEqual(raw_stu['scores']['数学'], 118)
 
         # Insert 2nd edit on same cell: later edit wins
-        with server.db() as conn:
+        with store.db() as conn:
             conn.execute(
                 '''INSERT INTO score_edits(
                      id, exam_id, row_id, source_row, subject, old_value, new_value,
@@ -133,14 +135,14 @@ class Task1EffectiveDatasetTests(ScoreEditsBaseTest):
                 ('edit-2', ds['id'], 'student:102', 3, '数学', 126.0, 130.0, '二次复核', '', 'batch-2', '2026-10-16T09:00:00Z'),
             )
             row = conn.execute('SELECT * FROM exams WHERE id=?', (ds['id'],)).fetchone()
-            eff2 = server.effective_dataset(conn, row)
+            eff2 = score_edits.effective_dataset(conn, row)
         self.assertEqual(next(r for r in eff2['rows'] if r['id'] == 'student:102')['scores']['数学'], 130.0)
 
         # Revoke 2nd edit: reverts to 1st edit value (126.0)
-        with server.db() as conn:
+        with store.db() as conn:
             conn.execute("UPDATE score_edits SET revoked_at='2026-10-16T10:00:00Z' WHERE id='edit-2'")
             row = conn.execute('SELECT * FROM exams WHERE id=?', (ds['id'],)).fetchone()
-            eff3 = server.effective_dataset(conn, row)
+            eff3 = score_edits.effective_dataset(conn, row)
         self.assertEqual(next(r for r in eff3['rows'] if r['id'] == 'student:102')['scores']['数学'], 126.0)
 
         # GET /api/exams/<id> returns both original dataset and effective_dataset
@@ -156,7 +158,7 @@ class Task2PreviewTests(ScoreEditsBaseTest):
         self._post('/api/exams', {'dataset': ds1})
         self._post('/api/exams', {'dataset': ds2, 'rules': {'full_marks': {'数学': 150}}})
 
-        with server.db() as conn:
+        with store.db() as conn:
             before_row = conn.execute('SELECT updated_at, data_version FROM exams WHERE id=?', (ds2['id'],)).fetchone()
 
         # Raise 李二 (student:102, total 333 -> 363) above 赵四 (355) & 张一 (345) — shifts rank AND 30% cutoff!
@@ -176,7 +178,7 @@ class Task2PreviewTests(ScoreEditsBaseTest):
         self.assertTrue(any('历次' in w for w in preview['warnings']))
 
         # Ensure DB was NOT mutated
-        with server.db() as conn:
+        with store.db() as conn:
             after_row = conn.execute('SELECT updated_at, data_version FROM exams WHERE id=?', (ds2['id'],)).fetchone()
         self.assertEqual(before_row['updated_at'], after_row['updated_at'])
         self.assertEqual(before_row['data_version'], after_row['data_version'])
@@ -333,10 +335,10 @@ class Task4BackupSyncTests(ScoreEditsBaseTest):
 
         # 1. Restore into a brand-new empty data dir
         with tempfile.TemporaryDirectory() as fresh_dir:
-            prev_data = server.DATA
-            server.DATA = Path(fresh_dir)
+            prev_data = store.DATA
+            store.DATA = Path(fresh_dir)
             try:
-                server.init_db()
+                store.init_db()
                 self._post('/api/restore', {'backup': backup, 'mode': 'smart_merge'})
                 ana_restored = self._post('/api/analyze', {'exam_id': ds['id']})
                 self.assertEqual(ana_restored['students'], ana_expected['students'])
@@ -386,7 +388,7 @@ class Task4BackupSyncTests(ScoreEditsBaseTest):
                 self.assertEqual(by_stu['student:101']['scores']['语文'], 125.0) # local edit kept
                 self.assertEqual(by_stu['student:103']['scores']['英语'], 119.0) # cloud edit merged
             finally:
-                server.DATA = prev_data
+                store.DATA = prev_data
                 server.invalidate_cache()
 
 
@@ -586,10 +588,10 @@ class Task10EndToEndWalkthroughTests(ScoreEditsBaseTest):
 
         # Restore into completely fresh data dir
         with tempfile.TemporaryDirectory() as fresh_dir:
-            prev_data = server.DATA
+            prev_data = store.DATA
             try:
-                server.DATA = Path(fresh_dir)
-                server.init_db()
+                store.DATA = Path(fresh_dir)
+                store.init_db()
                 server.invalidate_cache()
 
                 restored = self._post('/api/restore', {'backup': backup_payload})
@@ -610,7 +612,7 @@ class Task10EndToEndWalkthroughTests(ScoreEditsBaseTest):
                 eff_102 = next(r for r in detail_fresh['effective_dataset']['rows'] if r['id'] == 'student:102')
                 self.assertEqual(eff_102['scores']['数学'], 142.0)
             finally:
-                server.DATA = prev_data
+                store.DATA = prev_data
                 server.invalidate_cache()
 
 

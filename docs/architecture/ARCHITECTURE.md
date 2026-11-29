@@ -10,36 +10,51 @@
 - 快速出表 `web/quick.html`：导入 → 出表 → 复制/下载/打印，可转存档案。
 - 考试档案 `web/leader.html`：保存考试、口径、教师、更正、教研记录、历次追踪、班情与打印。
 
-## 模块与依赖方向（上层只依赖下层）
+## 模块与依赖方向（上层只依赖下层；权威表见 `tests/test_architecture.py::LayeringRules`）
 
 ```
-HTTP 适配层     server.py              路由、请求解码、响应；调用下层，不写业务规则
-                   │
-应用/持久化     (server.py 内，待拆分)   SQLite 访问、备份恢复、成绩更正、学生档案
-                   │
-领域计算        class_brief.py  distribution.py  history.py  item_analysis.py  exporter.py
-                   │                 │
-核心引擎        engine.py  （排名、分界、等级、有效分、口径校验）
-                   │
-解析            workbook.py （表头识别、字段映射、名单核对、补录匹配）
-                   │
-文件读取        tabular.py  （xlsx/csv → 行；解密、体积守卫、编码识别）
+HTTP 适配层   server.py        路由表 @route、请求解码 read_upload、分析缓存、S3 自动同步触发
+                 │
+应用/持久化   backup.py        备份契约 zhixu-backup：构建 / 差异 / 恢复
+              score_edits.py   成绩更正叠加层：有效数据集、校验、预览、匹配、保存/撤销/解锁
+              store.py         数据目录、建表迁移、全部 SQL、行 → 字典映射
+                 │
+领域计算      students.py  class_brief.py  distribution.py  history.py  item_analysis.py  exporter.py
+                 │
+核心引擎      engine.py        排名、分界、等级、有效分、口径校验、rounded / mean_std
+                 │
+解析          workbook.py      表头识别、字段映射、名单核对、补录匹配、学期推断、学科/班级排序
+                 │
+文件读取      tabular.py       xlsx/csv → 行；解密、体积守卫、编码识别
 ```
 
 外部服务：`s3_store.py`（S3 兼容对象存储签名与快照读写，仅被 server.py 调用）。
+
+### 新增功能放在哪里
+
+| 需求类型 | 位置 |
+|---|---|
+| 新 API 端点 | `server.py` 中新增 `@route` 函数，业务逻辑放到对应领域/应用模块 |
+| 新表或新查询 | `store.py`（建表/迁移写在 `init_db`） |
+| 新导入格式 | 读取用 `tabular.read_rows`，解析写在 `workbook.py` 或领域模块 |
+| 新统计指标 | `engine.py`（单场）或 `history.py`（跨场） |
+| 新打印/导出物 | `distribution.py`（班级包/卡片）或 `exporter.py`（通用工作簿） |
 
 ## 权威来源（Single Source of Truth）
 
 | 概念 | 权威位置 | 说明 |
 |---|---|---|
 | 上传表格读取（xlsx/csv、解密、体积/列数上限、编码） | `tabular.py` | ADR-001；架构测试强制 |
-| 学科清单与排序 | `workbook.SUBJECT_ORDER` | |
+| 学科清单与排序 | `workbook.SUBJECT_ORDER` / `subject_sort_key` | ADR-002 |
 | 班级规范化与排序 | `workbook.normalize_class` / `class_sort_key` | |
 | 分析口径默认值与校验 | `engine.validate_portable_rules` / `engine._validate` | |
 | 排名、分界、等级 | `engine.py` | |
 | PR / T 分 | `history.calc_pr` / `history.calc_t_score` | |
-| 数据库结构与迁移 | `server.init_db` | 待迁入持久化模块 |
-| 备份格式 `zhixu-backup` v1/v2 | `server._build_backup_dict` 等 | 对外契约，需保持兼容 |
+| 取整、均值与标准差 | `engine.rounded` / `engine.mean_std` | ADR-002 |
+| 数据库结构与迁移、全部 SQL | `store.py` | ADR-003；架构测试强制 |
+| 备份格式 `zhixu-backup` v1/v2 | `backup.py` | 对外契约，需保持兼容 |
+| 成绩更正与数据版本号 | `score_edits.py` + `store.refresh_edit_count` | |
+| 学期推断 | `workbook.infer_term_from_name` | 前端 `leader.js` 有镜像实现（见 T-12） |
 | 前端格式化与请求 | `web/common.js`（`window.Z`） | |
 | 设计变量 | `web/common.css` | 见 DESIGN.md |
 
@@ -48,9 +63,9 @@ HTTP 适配层     server.py              路由、请求解码、响应；调�
 | 状态 | 所有者 | 存储 |
 |---|---|---|
 | 考试原始数据集（不可变） | exams.dataset | SQLite |
-| 成绩更正（叠加层，可撤销） | score_edits | SQLite；`effective_dataset` 叠加 |
+| 成绩更正（叠加层，可撤销） | score_edits 表 | SQLite；`score_edits.effective_dataset` 叠加 |
 | 口径 | exams.rules / settings.default_rules | SQLite |
-| 分析结果 | 进程内 LRU 缓存（键含 data_version、rules） | 内存，可重算 |
+| 分析结果 | `server.exam_analysis` 进程内 LRU 缓存（键含 data_version、rules） | 内存，可重算 |
 | 页面 UI 状态 | 各页面 `S` / `state` 对象 + localStorage | 浏览器 |
 
 ## 测试

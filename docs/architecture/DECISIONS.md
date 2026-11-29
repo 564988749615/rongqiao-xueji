@@ -31,3 +31,25 @@ CSV 解码与 xlsx 打开。行为分裂：只有两条路径支持加密文件�
 多门自定义补录学科之间按名称排序（原为插入顺序）。
 
 **防回归**：`tests/test_architecture.py::NumericPrimitiveRules`。
+
+## ADR-003 持久化单模块 + 显式依赖表；HTTP 层只做路由（已采纳）
+
+**背景**：`server.py` 2683 行，1450 行的 if 链 Handler 同时承担路由、请求解码、SQL、业务规则。
+同一 SQL 重复（届别考试查询 ×8、考试 upsert ×2、更正插入 ×4、“重计更正数 + 版本号 +1” ×5），
+备份格式、成绩更正、学生档案等高内聚逻辑散落在路由分支里，任何改动都要在巨型函数里定位。
+
+**决策**（模块与职责）：
+- `store.py` 唯一持有数据目录、连接、建表迁移与全部 SQL；`refresh_edit_count` 是更正计数与
+  数据版本号的唯一维护点（任何改变有效成绩的写入必须经过它递增版本）。
+- `backup.py` 拥有对外契约 `zhixu-backup`（读 v1/v2、写 v2）的构建 / 差异 / 恢复。
+- `score_edits.py` 拥有成绩更正叠加层：有效数据集、校验、影响预览、更正表匹配、保存/撤销/解锁审计。
+- `students.py` 为学生检索与成长档案的纯函数（输入已计算的分析结果）。
+- `server.py` 为 HTTP 适配层：`@route` 路由表 + 薄端点函数 + 分析缓存；上传解码统一为 `read_upload`。
+- 删除 `exam_summary` / `exam_analysis` 对缺列旧行的兼容分支：`init_db` 迁移已回填所有列，无调用方。
+- `infer_term_from_name` / `TERM_OPTIONS` 归入 `workbook.py`（与班级规范化同属元数据规范化）。
+
+**后果**：API 行为经 88 个请求的差分回放与旧版逐字一致（仅 S3 未配置提示统一为一种）。
+上传接口统一 base64 严格校验与默认 20MB 上限（单科补录、小题分原先无上限）。
+
+**防回归**：`tests/test_architecture.py::LayeringRules` —— `.execute()` 只允许出现在 `store.py`；
+每个模块的内部依赖必须登记在 `ALLOWED_IMPORTS` 且符合表中方向；新增模块未登记即失败。

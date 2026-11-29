@@ -314,6 +314,29 @@ def parse_workbook(content: bytes, filename: str, metadata: dict | None = None, 
     return _parse_score_rows(rows, sheet_name, filename, metadata, candidate_count)
 
 
+TERM_OPTIONS = ('初一上', '初一下', '初二上', '初二下', '初三上', '初三下')
+
+
+def infer_term_from_name(name: str, explicit_term: str = '') -> str:
+    """Normalize or infer standard junior-high term (初一上..初三下) from explicit term or exam name."""
+    raw = str(explicit_term or '').strip()
+    if raw in TERM_OPTIONS:
+        return raw
+    text = (raw + ' ' + str(name or '')).strip()
+    patterns = (
+        ('初一上', r'(?:初一|七年级|七)[\s·\-]*上'),
+        ('初一下', r'(?:初一|七年级|七)[\s·\-]*下'),
+        ('初二上', r'(?:初二|八年级|八)[\s·\-]*上'),
+        ('初二下', r'(?:初二|八年级|八)[\s·\-]*下'),
+        ('初三上', r'(?:初三|九年级|九)[\s·\-]*上'),
+        ('初三下', r'(?:初三|九年级|九)[\s·\-]*下'),
+    )
+    for label, pat in patterns:
+        if re.search(pat, text):
+            return label
+    return raw[:20] if raw else ''
+
+
 def class_sort_key(cls: str) -> tuple:
     return (0, int(cls)) if cls.isdigit() else (1, cls)
 

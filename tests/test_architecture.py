@@ -107,5 +107,57 @@ class NumericPrimitiveRules(unittest.TestCase):
         self.assertEqual(offenders(rule), [], 'Sort subjects with workbook.subject_sort_key.')
 
 
+class LayeringRules(unittest.TestCase):
+    """ADR-003: one persistence module, and an explicit, acyclic dependency table."""
+
+    # module -> internal modules it may import. Adding a module or an edge is an architecture
+    # decision: update ARCHITECTURE.md and this table together.
+    ALLOWED_IMPORTS = {
+        'tabular': set(),
+        'exporter': set(),
+        's3_store': set(),
+        'workbook': {'tabular'},
+        'engine': {'workbook'},
+        'history': {'engine'},
+        'class_brief': {'engine', 'workbook'},
+        'distribution': {'class_brief', 'engine', 'history'},
+        'item_analysis': {'engine', 'tabular', 'workbook'},
+        'students': {'engine', 'history'},
+        'store': {'workbook'},
+        'score_edits': {'engine', 'store', 'workbook'},
+        'backup': {'engine', 'store', 'workbook'},
+        'server': {
+            'backup', 'class_brief', 'distribution', 'engine', 'exporter', 'history', 'item_analysis',
+            's3_store', 'score_edits', 'store', 'students', 'workbook',
+        },
+    }
+
+    def test_every_module_is_registered(self):
+        self.assertEqual(sorted(p.stem for p in PY_MODULES), sorted(self.ALLOWED_IMPORTS))
+
+    def test_imports_follow_dependency_table(self):
+        internal = set(self.ALLOWED_IMPORTS)
+
+        def rule(path, tree):
+            used = {name.split('.')[0] for name in imported_names(tree)} & internal
+            extra = used - self.ALLOWED_IMPORTS.get(path.stem, set())
+            if extra:
+                yield 0, f'imports {sorted(extra)}'
+
+        self.assertEqual(offenders(rule), [])
+
+    def test_sql_only_in_store(self):
+        def rule(path, tree):
+            if path.name == 'store.py':
+                return
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in (
+                    'execute', 'executemany', 'executescript'
+                ):
+                    yield node.lineno, f'.{node.func.attr}()'
+
+        self.assertEqual(offenders(rule), [], 'Add a function to store.py instead of running SQL here.')
+
+
 if __name__ == '__main__':
     unittest.main()

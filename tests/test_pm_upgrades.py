@@ -26,6 +26,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / '.runtime'))
 
 import server
+import store
 from tests.test_s3 import _MockS3State, _make_mock_s3_handler
 
 
@@ -72,9 +73,9 @@ def _make_multi_xlsx() -> bytes:
 class PMUpgradesTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.old_data = server.DATA
-        server.DATA = Path(self.tmp.name)
-        server.init_db()
+        self.old_data = store.DATA
+        store.DATA = Path(self.tmp.name)
+        store.init_db()
         self.httpd = ThreadingHTTPServer(('127.0.0.1', 0), server.Handler)
         self.port = self.httpd.server_address[1]
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
@@ -92,7 +93,7 @@ class PMUpgradesTest(unittest.TestCase):
         self.httpd.server_close()
         self.s3_httpd.shutdown()
         self.s3_httpd.server_close()
-        server.DATA = self.old_data
+        store.DATA = self.old_data
         self.tmp.cleanup()
 
     def _get(self, path: str) -> tuple[bytes, dict]:
@@ -281,7 +282,7 @@ class PMUpgradesTest(unittest.TestCase):
         snap = self._post('/api/s3/backup', {'label': 'machine-b'})
 
         # Reset local DB back to machine A's older state (and remove exam1 to test missing-exam add too!)
-        with server.db() as conn:
+        with store.db() as conn:
             conn.execute('DELETE FROM teachers')
             conn.execute('DELETE FROM notes')
             conn.execute('DELETE FROM exams')

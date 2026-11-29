@@ -14,14 +14,15 @@ from urllib.error import HTTPError
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import openpyxl
 import server
+import store
 
 
 class ServiceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.folder = tempfile.TemporaryDirectory(prefix='zhixu-service-test-')
-        server.DATA = Path(cls.folder.name)
-        server.init_db()
+        store.DATA = Path(cls.folder.name)
+        store.init_db()
         class Quiet(server.Handler):
             def log_message(self, *args):
                 pass
@@ -38,7 +39,7 @@ class ServiceTests(unittest.TestCase):
         cls.folder.cleanup()
 
     def setUp(self):
-        with server.db() as conn:
+        with store.db() as conn:
             conn.execute('DELETE FROM teachers')
             conn.execute('DELETE FROM notes')
             conn.execute('DELETE FROM exams')
@@ -68,7 +69,7 @@ class ServiceTests(unittest.TestCase):
         reloaded = self.call('/api/exams/'+d['id'])
         self.assertEqual(reloaded['dataset'], d)
         self.assertEqual(reloaded['rules']['cutoff_ratio'], .5)
-        server.init_db()  # Reopen database; existing rows remain intact.
+        store.init_db()  # Reopen database; existing rows remain intact.
         self.assertEqual(len(self.call('/api/exams')['exams']),1)
         note = self.call('/api/notes', dict(exam_id=d['id'], **{'class':'01'}, text='下周核对学科支持计划。'))
         note2 = self.call('/api/notes', dict(exam_id=d['id'], **{'class':'02'}, text='最新一条跟进记录。'))
@@ -114,7 +115,7 @@ class ServiceTests(unittest.TestCase):
         self.call('/api/notes',dict(exam_id=d['id'],text='保留记录'))
         backup=self.call('/api/backup')
         self.assertEqual(self.call('/api/restore',dict(backup=backup))['count'],0)
-        with server.db() as conn:
+        with store.db() as conn:
             conn.execute('DELETE FROM notes');conn.execute('DELETE FROM exams')
         self.assertEqual(self.call('/api/restore',dict(backup=backup))['count'],1)
         self.assertEqual(len(self.call('/api/notes?exam_id='+d['id'])['notes']),1)
@@ -219,10 +220,10 @@ class ServiceTests(unittest.TestCase):
 
     def test_legacy_db_migration_and_cache_invalidation(self):
         legacy_dir = tempfile.TemporaryDirectory(prefix='zhixu-legacy-test-')
-        old_data = server.DATA
+        old_data = store.DATA
         try:
-            server.DATA = Path(legacy_dir.name)
-            with server.db() as conn:
+            store.DATA = Path(legacy_dir.name)
+            with store.db() as conn:
                 conn.executescript('''
                   CREATE TABLE exams (
                     id TEXT PRIMARY KEY, dataset TEXT NOT NULL, rules TEXT NOT NULL,
@@ -241,17 +242,17 @@ class ServiceTests(unittest.TestCase):
                 }
                 conn.execute(
                     'INSERT INTO exams VALUES(?,?,?,?,?,?)',
-                    ('legacy-1', server.encode(legacy_ds), '{}', 0, '2026-09-15T00:00:00+00:00', '2026-09-15T00:00:00+00:00'),
+                    ('legacy-1', store.encode(legacy_ds), '{}', 0, '2026-09-15T00:00:00+00:00', '2026-09-15T00:00:00+00:00'),
                 )
-            server.init_db()
-            with server.db() as conn:
+            store.init_db()
+            with store.db() as conn:
                 row = conn.execute('SELECT * FROM exams WHERE id=?', ('legacy-1',)).fetchone()
             self.assertEqual(row['name'], '旧库考试')
             self.assertEqual(row['grade'], '初2027届')
             self.assertEqual(row['row_count'], 1)
             self.assertEqual(row['subject_count'], 1)
         finally:
-            server.DATA = old_data
+            store.DATA = old_data
             server.invalidate_cache()
             legacy_dir.cleanup()
 

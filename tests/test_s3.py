@@ -17,6 +17,7 @@ from xml.sax.saxutils import escape as xml_escape
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import s3_store
 import server
+import store
 
 
 class _MockS3State:
@@ -139,8 +140,8 @@ class S3StoreTests(unittest.TestCase):
         cls.s3_endpoint = f'http://127.0.0.1:{cls.s3_httpd.server_port}'
 
         cls.folder = tempfile.TemporaryDirectory(prefix='zhixu-s3-test-')
-        server.DATA = Path(cls.folder.name)
-        server.init_db()
+        store.DATA = Path(cls.folder.name)
+        store.init_db()
 
         class Quiet(server.Handler):
             def log_message(self, *args):
@@ -163,7 +164,7 @@ class S3StoreTests(unittest.TestCase):
 
     def setUp(self):
         self.s3_state.objects.clear()
-        with server.db() as conn:
+        with store.db() as conn:
             conn.execute('DELETE FROM teachers')
             conn.execute('DELETE FROM notes')
             conn.execute('DELETE FROM exams')
@@ -266,7 +267,7 @@ class S3StoreTests(unittest.TestCase):
         self.assertIn(up['key'], keys)
 
         # 7. Wipe local exams/notes and restore cleanly from S3
-        with server.db() as conn:
+        with store.db() as conn:
             conn.execute('DELETE FROM notes')
             conn.execute('DELETE FROM exams')
         server.invalidate_cache()

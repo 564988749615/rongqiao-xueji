@@ -14,6 +14,7 @@ import openpyxl
 
 import item_analysis
 import server
+import store
 import workbook
 
 
@@ -67,10 +68,10 @@ class ItemAnalysisUnitTests(unittest.TestCase):
 class P1P2ApiIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.tmpdir = tempfile.TemporaryDirectory()
-        self.old_data = server.DATA
-        server.DATA = Path(self.tmpdir.name)
+        self.old_data = store.DATA
+        store.DATA = Path(self.tmpdir.name)
         server.invalidate_cache()
-        server.init_db()
+        store.init_db()
         self.httpd = server.ThreadingHTTPServer(('127.0.0.1', 0), server.Handler)
         self.port = self.httpd.server_address[1]
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
@@ -79,7 +80,7 @@ class P1P2ApiIntegrationTests(unittest.TestCase):
     def tearDown(self):
         self.httpd.shutdown()
         self.httpd.server_close()
-        server.DATA = self.old_data
+        store.DATA = self.old_data
         server.invalidate_cache()
         self.tmpdir.cleanup()
 
