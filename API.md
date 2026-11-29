@@ -87,7 +87,7 @@ tables至少：scores排名、abc等级、levels六等级、effective有效分�
 - `POST /api/exams/<id>/item-analyses/delete` {subject} -> {ok,subject}。
 
 ### 分发与打印
-- `POST /api/student-cards` {exam_id,class?,student_id?} -> 学生个人诊断卡数据（只含本人数据）。
+- `POST /api/student-cards` {exam_id,class?,student_id?} -> 学生个人诊断卡数据（只含本人数据）；`subjects[].strength = {label,tone}` 为隐藏分数时显示的强弱标签（唯一来源 `distribution.subject_strength`）。
 - `GET /api/exams/<id>/student-cards.zip?class=&hide_rank=1&hide_score=0` -> 一人一档 HTML 包。
 - `GET /api/exams/<id>/class-packages.zip?high_ratio=&main_ratio=` -> 班主任分班数据包（每班只含本班数据）。
 - `GET /api/exams/<id>/class-abc.xlsx?mode=six|abc&class=` / `GET /api/exams/<id>/class-abc.zip?mode=` -> 按姓氏排序的等级表（无分数、无名次）。

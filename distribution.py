@@ -45,6 +45,20 @@ def surname_sort_key(name: str) -> tuple:
     return (0, key_bytes, text)
 
 
+def subject_strength(pr: float | None) -> dict | None:
+    """Score-free strength label of one subject from its grade percentile (shown when scores are hidden)."""
+    if pr is None:
+        return None
+    pr = max(0.0, min(100.0, float(pr)))
+    if pr >= 80:
+        return {'label': '明显优势', 'tone': 'pos'}
+    if pr >= 55:
+        return {'label': '稳健良好', 'tone': 'pos'}
+    if pr >= 35:
+        return {'label': '中段可提', 'tone': ''}
+    return {'label': '优先夯基', 'tone': 'neg'}
+
+
 def _student_advice(student: dict, sub_items: list[dict], history: list[dict]) -> dict:
     """Generate warm, deterministic, evidence-based personal diagnosis without hallucination."""
     valid_subs = [x for x in sub_items if x['pr'] is not None]
@@ -173,6 +187,7 @@ def build_student_cards(
                 'grade': (s.get('grades') or {}).get(sub) or '—',
                 'level': (s.get('levels') or {}).get(sub) or '—',
                 'pr': sub_pr,
+                'strength': subject_strength(sub_pr),
                 'grade_mean': sub_mean,
                 'mean_diff': mean_diff,
                 'class_mean': cls_sub_mean,
@@ -813,17 +828,8 @@ def _render_standalone_student_card_html(
             else f'<span class="pr-bar"><i style="width:{pr_val:.1f}%"></i></span><span class="pr-num">{pr_val:.0f}%</span>'
         )
         if hide_score:
-            pos_label = '—'
-            pos_cls = ''
-            if pr_val is not None:
-                if pr_val >= 80:
-                    pos_label, pos_cls = '明显优势', 'pos'
-                elif pr_val >= 55:
-                    pos_label, pos_cls = '稳健良好', 'pos'
-                elif pr_val >= 35:
-                    pos_label, pos_cls = '中段可提', ''
-                else:
-                    pos_label, pos_cls = '优先夯基', 'neg'
+            strength = s.get('strength') or {'label': '—', 'tone': ''}
+            pos_label, pos_cls = strength['label'], strength['tone']
             sub_rows.append(
                 f'<tr><td class="sub-name">{esc(str(s["subject"]))}</td>'
                 f'<td class="center"><span class="lvl-pill">{esc(str(lvl))}</span></td>'

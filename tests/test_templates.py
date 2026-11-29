@@ -87,3 +87,21 @@ class HeaderVocabularyTests(unittest.TestCase):
         content = ' 学号 , 班级（必填） ,科目,新分数\n001,01,数学,90\n'.encode('utf-8')
         rows = parse_score_edits_file(content, 'fix.csv')
         self.assertEqual((rows[0]['identifier'], rows[0]['class_raw'], rows[0]['subject']), ('001', '01', '数学'))
+
+
+class SubjectStrengthTests(unittest.TestCase):
+    """The score-free strength label has one source (distribution.subject_strength) used by both card renderers."""
+
+    def test_thresholds(self):
+        from distribution import subject_strength
+        cases = [(None, None), (100, '明显优势'), (80, '明显优势'), (79.9, '稳健良好'), (55, '稳健良好'),
+                 (54.9, '中段可提'), (35, '中段可提'), (34.9, '优先夯基'), (-5, '优先夯基'), (130, '明显优势')]
+        for pr, label in cases:
+            result = subject_strength(pr)
+            self.assertEqual(result and result['label'], label, pr)
+
+    def test_renderers_do_not_rederive_thresholds(self):
+        root = Path(__file__).resolve().parents[1]
+        for path in (root / 'web' / 'leader-cards.js', root / 'distribution.py'):
+            text = path.read_text(encoding='utf-8')
+            self.assertEqual(text.count('明显优势'), 1 if path.suffix == '.py' else 0, path.name)

@@ -97,22 +97,7 @@
             ? '—'
             : `<span class="pr-bar"><i style="width:${prVal}%"></i></span><span class="pr-num">${n(prVal, 0)}%</span>`;
         if (hideScore) {
-          let posLabel = '—',
-            posCls = '';
-          if (prVal != null) {
-            if (prVal >= 80) {
-              posLabel = '明显优势';
-              posCls = 'pos';
-            } else if (prVal >= 55) {
-              posLabel = '稳健良好';
-              posCls = 'pos';
-            } else if (prVal >= 35) {
-              posLabel = '中段可提';
-            } else {
-              posLabel = '优先夯基';
-              posCls = 'neg';
-            }
-          }
+          const { label: posLabel, tone: posCls } = s.strength || { label: '—', tone: '' };
           return `<tr>
           <td class="sub-name">${e(s.subject)}</td>
           <td class="center"><span class="lvl-pill">${lvlText}</span></td>
