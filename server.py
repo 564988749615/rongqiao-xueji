@@ -88,9 +88,22 @@ def get_default_rules() -> dict:
     return store.get_setting(backup.DEFAULT_RULES_KEY)
 
 
-def save_default_rules(raw: dict) -> dict:
-    cleaned = validate_portable_rules(raw)
-    store.set_setting(backup.DEFAULT_RULES_KEY, cleaned)
+def save_default_rules(raw: dict, *, full_marks_only: bool = False) -> dict:
+    """Store the school defaults as only the keys the school set, so built-in defaults stay live.
+
+    Full marks are the school template (ADR-021): a general save merges them by subject, so saving one
+    exam's rules as default never drops the template's other subjects; full_marks_only replaces just them.
+    """
+    saved = get_default_rules()
+    incoming = dict(raw or {})
+    if full_marks_only:
+        merged = {**saved, 'full_marks': incoming.get('full_marks') or {}}
+    else:
+        merged = {**saved, **incoming}
+        if 'full_marks' in incoming:
+            merged['full_marks'] = {**(saved.get('full_marks') or {}), **(incoming.get('full_marks') or {})}
+    cleaned = validate_portable_rules(merged)
+    store.set_setting(backup.DEFAULT_RULES_KEY, {k: cleaned[k] for k in merged if k in cleaned})
     return cleaned
 
 
@@ -560,7 +573,8 @@ def post_default_rules(req):
     if req.payload.get('reset'):
         store.delete_settings(backup.DEFAULT_RULES_KEY)
         return dict(ok=True, rules=validate_portable_rules({}), has_custom=False)
-    return dict(ok=True, rules=save_default_rules(req.payload.get('rules', {})), has_custom=True)
+    rules = save_default_rules(req.payload.get('rules', {}), full_marks_only=bool(req.payload.get('full_marks_only')))
+    return dict(ok=True, rules=rules, has_custom=True)
 
 
 @route('POST', r'/api/exams')

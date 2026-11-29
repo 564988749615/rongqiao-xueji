@@ -116,6 +116,18 @@
     }
     throw new Error('设计令牌未加载（common.css），无法生成打印文档。');
   }
+  // Files handed to parents may be opened by old phone browsers or chat-app previewers without CSS variable
+  // support, so exported documents get every token use replaced by its literal value (tokens stay the source).
+  function inlineTokens(html) {
+    const values = Object.fromEntries(
+      [...designTokensCSS().matchAll(/(--[\w-]+):([^;}]+)/g)].map(m => [m[1], m[2].trim()])
+    );
+    return html
+      .replace(/rgb\(var\((--[\w-]+)\)\s*\/\s*([\d.]+)\)/g, (all, name, alpha) =>
+        values[name] ? `rgba(${values[name].split(/\s+/).join(', ')}, ${alpha})` : all
+      )
+      .replace(/var\((--[\w-]+)\)/g, (all, name) => values[name] || all);
+  }
   // Shell shared by every print preview: open a window, write the complete document, report blocked pop-ups.
   function openPrintDocument(html, features = '') {
     const win = window.open('', '_blank', features);
@@ -407,10 +419,12 @@
     } catch (_) {
       legacy = null;
     }
-    const legacyMarks = cleanMarks(legacy);
-    if (Object.keys(legacyMarks).length && !Object.keys(marks).length) {
-      await api('/api/default-rules', { rules: { ...res.rules, full_marks: legacyMarks } });
-      marks = legacyMarks;
+    // Merge, never discard: subjects only this browser knew are added; the school's saved values win.
+    const merged = { ...cleanMarks(legacy), ...marks };
+    if (Object.keys(merged).length > Object.keys(marks).length) {
+      await api('/api/default-rules', { rules: { full_marks: merged }, full_marks_only: true });
+      marks = merged;
+      notice('已把本机保存的满分模板合并到学校默认满分（随备份保存）。');
     }
     localStorage.removeItem(LEGACY_FULL_MARK_KEY);
     fullMarkTemplate = Object.keys(marks).length ? marks : null;
@@ -420,9 +434,7 @@
   async function setFullMarkTemplate(marks) {
     const clean = cleanMarks(marks);
     if (!Object.keys(clean).length) throw new Error('请先填写至少一门科目的有效满分，再保存模板。');
-    // Saving replaces the whole default rule set, so write back the current defaults with the new marks.
-    const res = await api('/api/default-rules');
-    await api('/api/default-rules', { rules: { ...res.rules, full_marks: clean } });
+    await api('/api/default-rules', { rules: { full_marks: clean }, full_marks_only: true });
     fullMarkTemplate = clean;
     return clean;
   }
@@ -487,6 +499,7 @@
     setFullMarkTemplate,
     openPrintDocument,
     designTokensCSS,
+    inlineTokens,
     zipBlob,
     downloadRulesFile,
     readRulesFile,

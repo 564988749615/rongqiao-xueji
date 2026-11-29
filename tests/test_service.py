@@ -499,3 +499,30 @@ class AnalysisCacheIsolationTests(LiveServerTestCase):
         self.request(f'/api/exams/{ids[1]}/class-abc.zip')
         self.assertIs(server.exam_analysis(row, include_tables=False), cached)
         self.assertEqual(cached, snapshot)
+
+
+class DefaultRulesTests(LiveServerTestCase):
+    """School defaults store only what the school set; full marks (the template) are never silently dropped."""
+
+    def saved(self):
+        return self.call('/api/backup')['default_rules']
+
+    def test_template_save_does_not_freeze_builtin_defaults(self):
+        self.call('/api/default-rules', {'rules': {'full_marks': {'语文': 150, '数学': 150}}, 'full_marks_only': True})
+        self.assertEqual(self.saved(), {'full_marks': {'语文': 150, '数学': 150}})
+        self.assertTrue(self.call('/api/default-rules')['has_custom'])
+
+    def test_saving_exam_rules_as_default_keeps_template_subjects(self):
+        self.call('/api/default-rules', {'rules': {'full_marks': {'语文': 150, '数学': 150, '物理': 80}}, 'full_marks_only': True})
+        rules = self.call('/api/default-rules')['rules']
+        self.call('/api/default-rules', {'rules': {**rules, 'cutoff_ratio': 0.25, 'full_marks': {'语文': 120}}})
+        saved = self.saved()
+        self.assertEqual(saved['full_marks'], {'语文': 120, '数学': 150, '物理': 80})
+        self.assertEqual(saved['cutoff_ratio'], 0.25)
+
+    def test_template_save_replaces_only_full_marks(self):
+        self.call('/api/default-rules', {'rules': {'cutoff_ratio': 0.25, 'full_marks': {'语文': 150, '数学': 150}}})
+        self.call('/api/default-rules', {'rules': {'full_marks': {'英语': 120}}, 'full_marks_only': True})
+        saved = self.saved()
+        self.assertEqual(saved['full_marks'], {'英语': 120})
+        self.assertEqual(saved['cutoff_ratio'], 0.25)

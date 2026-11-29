@@ -321,7 +321,7 @@
         : '含年级参考位次';
     const readme = [
       '融侨学迹 · 学生个人学业诊断卡（一人一档独立 HTML 包）',
-      `考试：${meta.grade || ''} · ${meta.exam_name || ''}（${meta.exam_date || ''}）`,
+      `考试：${meta.grade || ''} · ${meta.exam_name || ''}（${meta.date || ''}）`,
       `范围：${className ? className + '班' : '全年级'} · 共 ${cards.length} 名学生`,
       `脱敏模式：${modeDesc}`,
       Z.versionLabel(meta),
@@ -338,12 +338,12 @@
         .replace(/[\\/:*?"<>|]/g, '_')
         .replace(/^_+|_+$/g, '');
     for (const card of cards) {
-      const cls = String(card.class || '未分班');
+      const cls = safe(card.class) || '未分班';
       const name = safe(card.name) || '学生';
       let path = `${cls}班/${cls}班_${name}_个人学业诊断卡.html`;
       for (let i = 2; used.has(path); i += 1) path = `${cls}班/${cls}班_${name}_${i}_个人学业诊断卡.html`;
       used.add(path);
-      files.push({ path, content: standaloneCardHTML(card, meta, { hideRank, hideScore }) });
+      files.push({ path, content: Z.inlineTokens(standaloneCardHTML(card, meta, { hideRank, hideScore })) });
     }
     const prefix = safe(`${meta.grade || ''}_${meta.exam_name || ''}`) || '成绩';
     return { filename: `${prefix}_${className ? className + '班' : '全年级'}_家长版个人诊断卡(一人一档).zip`, files };
