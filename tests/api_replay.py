@@ -66,6 +66,30 @@ def run_scenario(repo: Path, port: int) -> str:
     try:
         ex = call('/api/example')
         call('/api/exams', dict(dataset=ex))
+        # Named copy of the sample so cross-exam identity features (flow, drops, growth) engage.
+        named = json.loads(json.dumps(ex))
+        named.pop('id', None)
+        named.update(name='初三定时练习（二·实名）')
+        for i, row in enumerate(named['rows']):
+            row.update(name=f'学生{i:04d}', id=f"name:{row['class']}:学生{i:04d}", identity_reliable=True)
+        e1 = call('/api/exams', dict(dataset=named))
+        ex = named
+        # A second, deterministically perturbed sitting of the same cohort exercises timelines,
+        # drop/breakthrough lists, baselines and growth on realistic volumes.
+        ex2 = json.loads(json.dumps(ex))
+        ex2.pop('id', None)
+        ex2.update(name='初三定时练习（三）', date='2026-11-16')
+        for i, row in enumerate(ex2['rows']):
+            for j, sub in enumerate(ex2['subjects']):
+                if isinstance(row['scores'].get(sub), (int, float)):
+                    slump = 35 if i % 10 == 3 else 0
+                    row['scores'][sub] = max(0, row['scores'][sub] + ((i * 7 + j * 13) % 23) - 11 - slump)
+        e2 = call('/api/exams', dict(dataset=ex2))
+        call('/api/class-brief', dict(exam_id=e2['id'], all_classes=True))
+        call('/api/class-brief', dict(exam_id=e2['id'], **{'class': ex['classes'][0]}, compare_exam_id=e1['id'], high_ratio=0.25, main_ratio=0.5))
+        call('/api/student-cards', dict(exam_id=e2['id'], **{'class': ex['classes'][1]}))
+        call('/api/history', dict(grade=ex['grade'], exam_ids=[e1['id'], e2['id']]))
+        call(f"/api/trends?grade={ex['grade']}")
         csv1 = '班级,学号,姓名,语文,数学,英语\n01,S1,甲,90,80,70\n01,S2,乙,60,85,75\n02,S3,丙,88,92,64\n02,S4,丁,0,50,40\n03,S5,戊,,77,66\n'
         csv2 = '班级,学号,姓名,语文,数学,英语\n01,S1,甲,95,82,71\n01,S2,乙,58,80,79\n02,S3,丙,85,95,60\n02,S4,丁,40,55,45\n03,S5,戊,70,70,70\n'
         d1 = call('/api/import', dict(filename='a.csv', content=b64(csv1), metadata=dict(name='初二上 期中', grade='初二', date='2026-09-01')))
