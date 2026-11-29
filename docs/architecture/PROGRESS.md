@@ -39,6 +39,8 @@ tests/check.sh --ui            # 另加 5 套浏览器验收（需本机 Chrome 
 | E20 | 版本号三处定义（常量 / HTTP 头 / 打包 plist） | server/打包 | ✅ 批次 11 |
 | E21 | API.md 落后路由表 27 个接口；README 目录说明过时 | API.md/README | ✅ 批次 11 |
 | E22 | 未校验 Host，DNS 重绑定可读取本机全部成绩 | server.py | ✅ 批次 12 |
+| E23 | S3 调用无重试，单次瞬时错误即导致备份/自动同步失败 | s3_store.py | ✅ 批次 13 |
+| E24 | 日志格式不一、失败行无路径、后台同步失败不可见 | server.py | ✅ 批次 13 |
 | E14 | 浏览器验收脚本腐化（2/4 在 HEAD 失败；quick 脚本默认端口写死） | tests/*.cjs | ✅ 批次 5 |
 
 ## 任务池（按价值/风险排序）
@@ -152,3 +154,6 @@ tests/check.sh --ui            # 另加 5 套浏览器验收（需本机 Chrome 
 
 ### 批次 12 · 回环主机校验（ADR-012）
 - 所有 GET/POST 先校验 Host 为本机回环地址；新增 `HostCheckTests`。`tests/check.sh --replay --ui` 全部通过。
+
+### 批次 13 · 重试与可观测性（ADR-013）
+- S3 有界重试（瞬时错误）；`server.log` 统一诊断输出并覆盖后台同步失败。新增重试测试 2 项与 `LoggingRules`。

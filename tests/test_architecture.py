@@ -217,6 +217,23 @@ class ExcelStyleRules(unittest.TestCase):
         self.assertEqual(offenders(rule), [], 'Use exporter.version_label(meta).')
 
 
+class LoggingRules(unittest.TestCase):
+    """ADR-013: diagnostics go through server.log; domain modules never print (they raise ValueError)."""
+
+    def test_print_only_in_server_log_and_startup(self):
+        def rule(path, tree):
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call) and dotted(node.func) == 'print':
+                    if path.name != 'server.py':
+                        yield node.lineno, 'print()'
+
+        self.assertEqual(offenders(rule), [])
+        tree = parse(ROOT / 'server.py')
+        owners = {f.name for f in ast.walk(tree) if isinstance(f, ast.FunctionDef)
+                  and any(isinstance(n, ast.Call) and dotted(n.func) == 'print' for n in ast.walk(f))}
+        self.assertEqual(owners, {'log', 'main'}, 'Use server.log(...) for diagnostics.')
+
+
 class ConfigurationRules(unittest.TestCase):
     """ADR-010: the release version has one source (server.VERSION)."""
 

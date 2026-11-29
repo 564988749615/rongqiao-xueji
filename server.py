@@ -58,6 +58,11 @@ from workbook import (
     subject_sort_key,
 )
 
+def log(event: str, *, error: bool = False) -> None:
+    """One timestamped line in the launcher window. Never pass uploaded records, scores or passwords."""
+    print(f'[{store.now()}] {event}', file=sys.stderr if error else sys.stdout, flush=True)
+
+
 _CACHE_LOCK = threading.Lock()
 _ANALYSIS_CACHE: OrderedDict[tuple, dict] = OrderedDict()
 _CACHE_LIMIT = 64
@@ -142,6 +147,7 @@ def _trigger_auto_sync(label: str = 'auto') -> None:
         try:
             _record_s3_sync(s3_store.put_snapshot(cfg, backup.build_backup(), label=label))
         except Exception as exc:
+            log(f'S3 auto-sync ({label}) failed: {type(exc).__name__}: {str(exc)[:180]}', error=True)
             prev = get_s3_status()
             save_s3_status(dict(
                 last_sync_at=prev.get('last_sync_at', ''),
@@ -1094,7 +1100,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt, *args):
         # Request paths only; never log uploaded records or passwords.
-        print(f'[{store.now()}] {fmt % args}', flush=True)
+        log(fmt % args)
 
     def send(self, value, status=200, mime='application/json; charset=utf-8', filename=None):
         content = value if isinstance(value, bytes) else store.encode(value).encode('utf-8')
@@ -1151,12 +1157,12 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as exc:
             self.error(str(exc))
         except (KeyError, TypeError) as exc:
-            print(f'{method} rejected malformed request: {type(exc).__name__}: {str(exc)[:120]}', file=sys.stderr)
+            log(f'{method} {urlparse(self.path).path} rejected malformed request: {type(exc).__name__}: {str(exc)[:120]}', error=True)
             self.error('请求内容不完整或格式不正确，请刷新页面后重试。')
         except (BrokenPipeError, ConnectionResetError):
             pass
         except Exception as exc:
-            print(f'{method} failed: {type(exc).__name__}: {str(exc)[:180]}', file=sys.stderr)
+            log(f'{method} {urlparse(self.path).path} failed: {type(exc).__name__}: {str(exc)[:180]}', error=True)
             self.error(self._FAILURE_MESSAGES[method], 500)
 
     def _trusted_host(self) -> bool:

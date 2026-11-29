@@ -12,6 +12,7 @@ import hashlib
 import hmac
 import json
 import re
+import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlparse
 from urllib.request import Request, urlopen
@@ -237,6 +238,32 @@ def _extract_s3_error(raw_body: bytes) -> tuple[str, str]:
         return '', raw_body.decode('utf-8', errors='replace')[:180].strip()
 
 
+# Transient failures (throttling, 5xx, network) are retried; all operations used here are idempotent.
+RETRY_DELAYS = (0.5, 1.5)
+_TRANSIENT_STATUS = {429, 500, 502, 503, 504}
+
+
+def _send_once(cfg, method, key, *, query, body, content_type, timeout):
+    url, headers = sign_s3_request(cfg, method, key, query=query, body=body, content_type=content_type)
+    req = Request(url, data=body if method.upper() in ('PUT', 'POST') else None, headers=headers, method=method.upper())
+    with urlopen(req, timeout=timeout) as resp:
+        return resp.status, dict(resp.headers.items()), resp.read()
+
+
+def _http_error_message(exc: HTTPError) -> str:
+    code, msg = _extract_s3_error(exc.read())
+    if exc.code == 403:
+        hint = 'Access Key / Secret Key 不正确，或该密钥没有此存储桶的读写权限。'
+    elif exc.code == 404:
+        hint = '找不到指定的存储桶或云端文件，请核对存储桶名称与 Endpoint。'
+    elif exc.code == 400 and 'Region' in (code + msg):
+        hint = '区域（Region）不匹配，缤纷云 S4 请填写 cn-east-1。'
+    else:
+        hint = f'对象存储返回 HTTP {exc.code}'
+    detail = f'（{code}: {msg}）' if code or msg else ''
+    return f'{hint}{detail}'
+
+
 def _request(
     cfg: dict,
     method: str,
@@ -247,28 +274,24 @@ def _request(
     content_type: str | None = None,
     timeout: int = DEFAULT_TIMEOUT,
 ) -> tuple[int, dict[str, str], bytes]:
-    url, headers = sign_s3_request(cfg, method, key, query=query, body=body, content_type=content_type)
-    req = Request(url, data=body if method.upper() in ('PUT', 'POST') else None, headers=headers, method=method.upper())
-    try:
-        with urlopen(req, timeout=timeout) as resp:
-            return resp.status, dict(resp.headers.items()), resp.read()
-    except HTTPError as exc:
-        err_body = exc.read()
-        code, msg = _extract_s3_error(err_body)
-        if exc.code == 403:
-            hint = 'Access Key / Secret Key 不正确，或该密钥没有此存储桶的读写权限。'
-        elif exc.code == 404:
-            hint = '找不到指定的存储桶或云端文件，请核对存储桶名称与 Endpoint。'
-        elif exc.code == 400 and 'Region' in (code + msg):
-            hint = '区域（Region）不匹配，缤纷云 S4 请填写 cn-east-1。'
-        else:
-            hint = f'对象存储返回 HTTP {exc.code}'
-        detail = f'（{code}: {msg}）' if code or msg else ''
-        raise ValueError(f'{hint}{detail}') from exc
-    except URLError as exc:
-        raise ValueError(f'无法连接到对象存储服务，请检查网络或 Endpoint 地址：{exc.reason}') from exc
-    except TimeoutError as exc:
-        raise ValueError('连接对象存储超时，请检查网络后重试。') from exc
+    """Signed request with bounded retry on transient failures; errors become user-facing ValueError."""
+    for attempt in range(len(RETRY_DELAYS) + 1):
+        last = attempt == len(RETRY_DELAYS)
+        try:
+            return _send_once(cfg, method, key, query=query, body=body, content_type=content_type, timeout=timeout)
+        except HTTPError as exc:
+            if exc.code in _TRANSIENT_STATUS and not last:
+                time.sleep(RETRY_DELAYS[attempt])
+                continue
+            raise ValueError(_http_error_message(exc)) from exc
+        except (URLError, TimeoutError) as exc:
+            if not last:
+                time.sleep(RETRY_DELAYS[attempt])
+                continue
+            if isinstance(exc, URLError):
+                raise ValueError(f'无法连接到对象存储服务，请检查网络或 Endpoint 地址：{exc.reason}') from exc
+            raise ValueError('连接对象存储超时，请检查网络后重试。') from exc
+    raise AssertionError('unreachable')
 
 
 def list_snapshots(cfg: dict, *, max_keys: int = 100) -> list[dict]:

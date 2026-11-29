@@ -23,6 +23,8 @@ class _MockS3State:
     def __init__(self):
         self.objects: dict[str, tuple[bytes, str]] = {}
         self.last_auth: str = ''
+        self.fail_next: list[int] = []  # HTTP statuses to return before serving normally
+        self.requests = 0
 
 
 def _make_mock_s3_handler(state: _MockS3State, expected_bucket: str, expected_ak: str):
@@ -31,6 +33,12 @@ def _make_mock_s3_handler(state: _MockS3State, expected_bucket: str, expected_ak
             pass
 
         def _check_auth(self) -> bool:
+            state.requests += 1
+            if state.fail_next:
+                self.send_response(state.fail_next.pop(0))
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+                return False
             auth = self.headers.get('Authorization', '')
             state.last_auth = auth
             if not auth.startswith('AWS4-HMAC-SHA256 ') or f'Credential={expected_ak}/' not in auth:
@@ -151,6 +159,36 @@ class S3StoreTests(LiveServerTestCase):
     def setUp(self):
         super().setUp()
         self.s3_state.objects.clear()
+
+    def _direct_cfg(self):
+        return s3_store.validate_config({
+            'provider': 'bitiful', 'endpoint': self.s3_endpoint, 'region': 'cn-east-1',
+            'bucket': 'rongqiao-bucket', 'access_key': 'AK_BITIFUL_TEST', 'secret_key': 'S',
+            'prefix': 'retry/', 'path_style': True,
+        })
+
+    def test_transient_failures_are_retried(self):
+        original = s3_store.RETRY_DELAYS
+        s3_store.RETRY_DELAYS = (0, 0)
+        try:
+            self.s3_state.fail_next = [503, 500]
+            self.s3_state.requests = 0
+            res = s3_store.put_snapshot(self._direct_cfg(), {'format': 'zhixu-backup', 'version': 2, 'exams': []})
+            self.assertEqual(self.s3_state.fail_next, [])  # both 5xx consumed, then success
+            self.assertTrue(res['key'].startswith('retry/'))
+            self.s3_state.fail_next = [503, 503, 503]
+            with self.assertRaisesRegex(ValueError, 'HTTP 503'):
+                s3_store.list_snapshots(self._direct_cfg())
+        finally:
+            s3_store.RETRY_DELAYS = original
+            self.s3_state.fail_next = []
+
+    def test_permanent_failures_are_not_retried(self):
+        self.s3_state.fail_next = [403]
+        self.s3_state.requests = 0
+        with self.assertRaisesRegex(ValueError, 'Access Key'):
+            s3_store.list_snapshots(self._direct_cfg())
+        self.assertEqual(self.s3_state.requests, 1)
 
     def test_sigv4_signing_and_bitiful_defaults(self):
         cfg = s3_store.validate_config({
