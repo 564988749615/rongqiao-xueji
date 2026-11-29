@@ -604,6 +604,7 @@
         </div>
         <div class="panel-heading-actions">
           ${alerts.length && allRows.length > alerts.length ? `<button type="button" class="text-button" data-action="overview-toggle-elite">${S.overviewEliteAll ? `仅看预警 ${alerts.length} 班` : `展开全年级 ${allRows.length} 班`}</button>` : ''}
+          ${btn('打印下滑与优生专报（每班1页）', 'print-decline-report', `data-id="${e(g.exam.id)}"`, 'primary small')}
         </div>
       </div>
       ${bodyHTML}
@@ -2848,6 +2849,29 @@
     },
     'brief-scroll-warnings': async () => {
       $('brief-warnings-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    },
+    'print-decline-report': async target => {
+      if (!window.LeaderPrintStudio?.printDeclineReport) return;
+      const examId = target.dataset.id || S.examId || S.brief?.meta?.exam_id;
+      if (!examId) return;
+      const useBriefOpts = !target.dataset.id && S.brief && S.brief.meta?.exam_id === examId;
+      const payload = { exam_id: examId, all_classes: true };
+      if (useBriefOpts) {
+        payload.high_ratio = S.briefHighRatio;
+        payload.main_ratio = S.briefMainRatio;
+        if (S.briefCompareExamId && S.briefCompareExamId !== examId) payload.compare_exam_id = S.briefCompareExamId;
+      }
+      const res = await Z.api('/api/class-brief', payload);
+      closeDrawer();
+      markExported();
+      window.LeaderPrintStudio.printDeclineReport(res.briefs || [], { defaultFocusOnly: true });
+      return;
+    },
+    'print-decline-current': async () => {
+      if (!S.brief || !window.LeaderPrintStudio?.printDeclineReport) return;
+      markExported();
+      window.LeaderPrintStudio.printDeclineReport([S.brief], { singleClass: true });
       return;
     },
     'brief-diverge-mode': async target => {

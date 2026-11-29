@@ -652,7 +652,10 @@
     return `<div class="elite-alert-bar" role="region" aria-label="全年级优生普遍下滑预警班">
       <div class="elite-alert-head">
         <strong>全年级优生普遍下滑预警（对比「${e(ee.compare_name)}」· 上次${e(ee.high_label)}/${e(ee.main_label)}）</strong>
-        <small>点击班号直达该班诊断</small>
+        <div class="panel-heading-actions">
+          <small>点击班号直达该班诊断</small>
+          ${btn('打印下滑与优生专报（每班1页）', 'print-decline-report', '', 'secondary small')}
+        </div>
       </div>
       <div class="elite-alert-chips">${chips}</div>
     </div>`;
@@ -958,7 +961,8 @@
             <button type="button" class="${filter === 'warn' ? 'active' : ''}" data-action="brief-warn-filter" data-level="warn">黄色关注 (${w.warn_count})</button>
           </div>
           ${btn('复制预警', 'copy-brief-warnings', '', 'secondary small')}
-          ${btn('导出 CSV', 'download-brief-warnings-csv', '', 'secondary small')}`
+          ${btn('导出 CSV', 'download-brief-warnings-csv', '', 'secondary small')}
+          ${btn('打印本班预警页', 'print-decline-current', '', 'secondary small')}`
               : ''
           }
           ${btn('全班对比 →', 'brief-section', 'data-section="students"', 'quiet small')}
@@ -1217,6 +1221,7 @@
               <details class="print-menu">
                 <summary class="btn quiet small">更多 ▾</summary>
                 <div class="print-menu-list">
+                  <button type="button" data-action="print-decline-report"><strong>打印 · 下滑与优生预警专报（每班1页）</strong><small>第1页全年级汇总 + 总体下滑/优生薄弱班逐班1页 A4</small></button>
                   <button type="button" data-action="print-brief-card"><strong>打印 · 领导谈话卡（1 页横向）</strong><small>20%/40% 双线定调 + 谈话要点 + 包干名单</small></button>
                   <button type="button" data-action="open-batch-print"><strong>批量打印全年级…</strong><small>一键生成全年级 ${m.classes.length} 个班自动分页稿</small></button>
                   <div class="print-menu-divider"></div>
@@ -1282,6 +1287,7 @@
     return `
       <div class="drawer-intro"><p>按班级自动分页，一键生成 ${e(m.grade)} 全部 <strong>${m.classes.length} 个班</strong> 的可打印报告，打印或另存为 PDF 即可直接下发给领导和班主任。</p></div>
       <div class="batch-print-grid">
+        <button type="button" class="batch-print-card is-featured" data-action="print-decline-report"><strong>较上次下滑与优生预警专报（每班 1 页 A4）</strong><span>第1页全年级总体下滑与优生薄弱汇总，后续每班 1 页（默认仅打下滑/预警班，可一键切全年级）</span></button>
         <button type="button" class="batch-print-card" data-action="batch-print-run" data-kind="card"><strong>领导班情谈话卡（全年级 ${m.classes.length} 页）</strong><span>每班一页 A4 横向：20%/40%双线定调、谈话要点、学科诊断、同师对照与包干名单</span></button>
         <button type="button" class="batch-print-card" data-action="batch-print-run" data-kind="tpl1-leader"><strong>打印模板1 · 纵向对比（领导版 50–800）</strong><span>每班一页：总分与各科历次 50—800 名累计人数及任课教师</span></button>
         <button type="button" class="batch-print-card" data-action="batch-print-run" data-kind="tpl1-teacher"><strong>打印模板1 · 纵向对比（教师版 200–800）</strong><span>每班一页：隐去前50/100顶尖列，展示前200—800名历次变化，适合发给科任老师</span></button>

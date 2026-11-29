@@ -1252,6 +1252,491 @@
     printModularBriefs([brief], { ...defaultConfig(), ...PRESETS.teacher_safe, scope: 'current' });
   }
 
+  function isDeclineFocusClass(brief) {
+    const vs = brief?.vs_prev;
+    if (!vs?.available) return false;
+    const vCode = vs.verdict?.code || '';
+    const eeLv = vs.current_elite_cohort?.alert_level || '';
+    const highWarn = brief?.student_warnings?.high_count || 0;
+    return (
+      vCode === 'strong_down' ||
+      vCode === 'down' ||
+      vCode === 'mixed' ||
+      eeLv === 'high' ||
+      eeLv === 'warn' ||
+      highWarn >= 2
+    );
+  }
+
+  function mergeClassDeclineStudents(brief) {
+    const map = new Map();
+    const hL = brief.headline?.high?.label || '前20%';
+    const mL = brief.headline?.main?.label || '前40%';
+    const wItems = brief.student_warnings?.available ? brief.student_warnings.items || [] : [];
+    wItems.forEach(s => {
+      map.set(s.id, {
+        id: s.id,
+        name: s.name,
+        tag: s.level === 'high' ? '红色重点' : '黄色关注',
+        tagCls: s.level === 'high' ? 'dp-tag-alert' : 'dp-tag-warn',
+        priority: s.level === 'high' ? 0 : 3,
+        prev_level: s.prev_level,
+        curr_level: s.curr_level,
+        prev_rank: s.prev_rank,
+        curr_rank: s.curr_rank,
+        rank_drop: s.rank_drop || 0,
+        reasons: [...(s.reasons || [])],
+        drop_subjects: s.drop_subjects || [],
+        action_hint: s.action_hint || '',
+      });
+    });
+    const ee = brief.vs_prev?.current_elite_cohort;
+    const addCohort = (list, label, prio, skipIfLabel = '') => {
+      (list || []).forEach(s => {
+        const prev = map.get(s.id);
+        const cohortTag = `原${label}下滑`;
+        if (prev) {
+          const hasHigher = skipIfLabel && prev.reasons.some(r => r.includes(skipIfLabel));
+          if (!hasHigher && !prev.reasons.some(r => r.includes(label)) && !prev.reasons.includes(cohortTag)) {
+            prev.reasons.unshift(cohortTag);
+          }
+          if (prio < prev.priority) prev.priority = prio;
+          if (!prev.drop_subjects.length && s.drop_subjects?.length) prev.drop_subjects = s.drop_subjects;
+        } else {
+          map.set(s.id, {
+            id: s.id,
+            name: s.name,
+            tag: cohortTag,
+            tagCls: prio === 1 ? 'dp-tag-alert' : 'dp-tag-warn',
+            priority: prio,
+            prev_level: s.prev_level,
+            curr_level: s.curr_level,
+            prev_rank: s.prev_rank,
+            curr_rank: s.curr_rank,
+            rank_drop: s.rank_drop || 0,
+            reasons: [s.dropped_out ? `掉出${label}` : `${cohortTag}(退${s.rank_drop}名)`],
+            drop_subjects: s.drop_subjects || [],
+            action_hint: s.drop_subjects?.[0] ? `关注${s.drop_subjects[0].subject}失分复盘` : '关注状态波动与薄弱环节',
+          });
+        }
+      });
+    };
+    addCohort(ee?.high?.declining_students, hL, 1);
+    addCohort(ee?.main?.declining_students, mL, 2, hL);
+    return [...map.values()].sort(
+      (a, b) =>
+        a.priority - b.priority ||
+        (b.rank_drop || 0) - (a.rank_drop || 0) ||
+        (a.curr_rank || 999999) - (b.curr_rank || 999999)
+    );
+  }
+
+  function declineDeltaSpan(val, digits = 0, unit = '', invert = false) {
+    if (val == null) return '<span class="dp-muted">—</span>';
+    if (val === 0) return `<span class="dp-muted">0${e(unit)}</span>`;
+    const good = invert ? val < 0 : val > 0;
+    return `<span class="${good ? 'dp-pos' : 'dp-neg'}">${signed(val, digits, unit)}</span>`;
+  }
+
+  function declineSummaryPageHTML(briefs) {
+    const first = briefs[0];
+    const m = first.meta;
+    const baseName = first.vs_prev?.compare_exam?.name || '上一场考试';
+    const hL = first.headline?.high?.label || '前20%';
+    const mL = first.headline?.main?.label || '前40%';
+
+    const classDeclines = briefs
+      .filter(b => b.vs_prev?.available)
+      .slice()
+      .sort(
+        (a, b) =>
+          (a.vs_prev.verdict?.score ?? 0) - (b.vs_prev.verdict?.score ?? 0) ||
+          (a.vs_prev.mean?.delta_mean_diff ?? 0) - (b.vs_prev.mean?.delta_mean_diff ?? 0)
+      );
+    const downClasses = classDeclines.filter(
+      b =>
+        ['strong_down', 'down', 'mixed'].includes(b.vs_prev.verdict?.code) ||
+        (b.vs_prev.mean?.delta_mean_diff ?? 0) <= -2
+    );
+    const shownDown = downClasses.length ? downClasses : classDeclines.slice(0, 8);
+
+    const tierPick = (b, idx) => (b.total_tiers?.rows || [])[idx];
+    const downRows = shownDown
+      .map(b => {
+        const vs = b.vs_prev;
+        const v = vs.verdict;
+        const tA1 = tierPick(b, 0),
+          tA2 = tierPick(b, 1),
+          tB1 = tierPick(b, 2);
+        const vCls =
+          v.tone === 'alert'
+            ? 'dp-tag-alert'
+            : v.tone === 'warn'
+              ? 'dp-tag-warn'
+              : v.tone === 'good'
+                ? 'dp-tag-good'
+                : 'dp-tag-flat';
+        const rk =
+          vs.mean.class_rank_prev && vs.mean.class_rank_curr
+            ? `第${vs.mean.class_rank_prev}→${vs.mean.class_rank_curr}`
+            : '—';
+        const fallSubs =
+          (vs.falling_subjects || []).map(s => `${s.subject}(${signed(s.delta_mean_diff, 1)})`).join('、') || '—';
+        return `<tr>
+          <td><b>${e(b.meta.class)}班</b></td>
+          <td class="c">${e(b.meta.homeroom || '—')}</td>
+          <td class="c"><span class="dp-tag ${vCls}">${e(v.label)}</span></td>
+          <td class="num">${declineDeltaSpan(vs.mean.delta_mean_diff, 1, '分')} <small>(${e(rk)})</small></td>
+          <td class="num">${declineDeltaSpan(tA1?.delta_cum_count, 0)} / ${declineDeltaSpan(tA2?.delta_cum_count, 0)} / ${declineDeltaSpan(tB1?.delta_cum_count, 0)}</td>
+          <td class="num">${declineDeltaSpan(vs.high.delta_count, 0)} / ${declineDeltaSpan(vs.main.delta_count, 0)}</td>
+          <td class="num">${declineDeltaSpan(vs.bottom20.delta_count, 0, '人', true)}</td>
+          <td>${e(fallSubs)}</td>
+        </tr>`;
+      })
+      .join('');
+
+    const ee = first.vs_prev?.elite_erosion;
+    const eeRowsList = ee?.available
+      ? ee.alert_classes?.length
+        ? ee.alert_classes
+        : (ee.classes || []).slice(0, 8)
+      : [];
+    const fmtCohort = st => {
+      if (!st?.prev_count) return '—';
+      const avg = st.avg_rank_change;
+      const avgHtml =
+        avg == null
+          ? ''
+          : `<span class="${avg < 0 ? 'dp-neg' : 'dp-pos'}">${avg < 0 ? `均退${n(Math.abs(avg), 1)}` : `均进+${n(avg, 1)}`}</span>`;
+      return `${st.declined_count}/${st.prev_count}(${n(st.declined_rate, 0)}%) · ${avgHtml} · 掉${st.drop_out_count}`;
+    };
+    const eeRows = eeRowsList
+      .map(c => {
+        const bCls =
+          c.alert_level === 'high' ? 'dp-tag-alert' : c.alert_level === 'warn' ? 'dp-tag-warn' : 'dp-tag-flat';
+        const subs = (c.top_drop_subjects || []).map(s => `${s.subject}(${s.count})`).join('、') || '—';
+        const stus =
+          (c.worst_students || [])
+            .slice(0, 3)
+            .map(s => `${s.name}(↓${n(s.rank_drop, 0)})`)
+            .join('、') || '—';
+        return `<tr>
+          <td class="c"><span class="dp-tag ${bCls}">${e(c.alert_label)}</span></td>
+          <td><b>${e(c.class)}班</b></td>
+          <td>${fmtCohort(c.high)}</td>
+          <td>${fmtCohort(c.main)}</td>
+          <td>${e(subs)}</td>
+          <td>${e(stus)}</td>
+        </tr>`;
+      })
+      .join('');
+
+    return `<section class="dp-page dp-summary-page" data-focus-class="1">
+      <header class="dp-head">
+        <div>
+          <div class="dp-brand"><span></span>融侨学迹 · 全年级下滑与优生预警专报（总览页）</div>
+          <h1>${e(m.grade)} 较上次总体下滑与优生薄弱班级汇总</h1>
+        </div>
+        <div class="dp-head-meta">
+          <strong>${e(m.exam_name)}（${e(m.exam_date)}）</strong>
+          <small>对比基准：${e(baseName)} ｜ 共 ${briefs.length} 个班 · 重点下滑/预警 ${briefs.filter(isDeclineFocusClass).length} 个班</small>
+        </div>
+      </header>
+
+      <div class="dp-sec-title">一、总体较上次下滑班级一览（按综合走势从弱到强排序）</div>
+      <table class="dp-table">
+        <thead><tr>
+          <th style="width:42px">班级</th><th class="c" style="width:54px">班主任</th><th class="c" style="width:76px">整体定性</th>
+          <th class="num" style="width:94px">离均差(排位)</th><th class="num" style="width:92px">A1/A2/B1累计</th>
+          <th class="num" style="width:74px">${e(hL)}/${e(mL)}</th><th class="num" style="width:52px">后20%</th><th>下滑明显学科</th>
+        </tr></thead>
+        <tbody>${downRows || '<tr><td colspan="8" class="c dp-muted">暂无可对比的历史考试数据</td></tr>'}</tbody>
+      </table>
+
+      <div class="dp-sec-title">二、上次${e(hL)} / ${e(mL)}优生普遍下滑（优生薄弱）班级排查</div>
+      <table class="dp-table">
+        <thead><tr>
+          <th class="c" style="width:76px">预警级别</th><th style="width:42px">班级</th>
+          <th>上次${e(hL)}优生（降/总 · 均变 · 掉线）</th><th>上次${e(mL)}优生（降/总 · 均变 · 掉线）</th>
+          <th style="width:100px">主要拖累学科</th><th>典型退步优生</th>
+        </tr></thead>
+        <tbody>${eeRows || '<tr><td colspan="6" class="c dp-muted">暂无跨次实名匹配的优生追踪数据</td></tr>'}</tbody>
+      </table>
+
+      <div class="dp-note-box">
+        <b>说明：</b>后续每班独立占 1 页 A4，呈现该班总体较上次升降（含初三总分六档 A1前18% / A2前30% / B1前55% / B2前80% / C1前90% / C2后10% 累计增减）、学科升降对照及本次下滑优生与预警学生明细，可直接分发给班主任与教研组长逐班约谈。
+      </div>
+      <footer class="dp-foot"><span>${e(m.grade)} · ${e(m.exam_name)} · 对比基准：${e(baseName)}</span><span>${e(Z.versionLabel(m))} · 全年级总览页</span></footer>
+    </section>`;
+  }
+
+  function declineClassPageHTML(brief) {
+    const m = brief.meta;
+    const vs = brief.vs_prev;
+    const hL = brief.headline?.high?.label || '前20%';
+    const mL = brief.headline?.main?.label || '前40%';
+    const baseName = vs?.compare_exam?.name || '暂无历史对比';
+    const focus = isDeclineFocusClass(brief);
+    const v = vs?.available
+      ? vs.verdict
+      : { label: '单场考试', tone: 'neutral', summary_text: vs?.reason || '暂无上一次考试对比' };
+    const ee = vs?.current_elite_cohort;
+    const vCls =
+      v.tone === 'alert'
+        ? 'dp-tag-alert'
+        : v.tone === 'warn'
+          ? 'dp-tag-warn'
+          : v.tone === 'good'
+            ? 'dp-tag-good'
+            : 'dp-tag-flat';
+    const eeBadge =
+      ee?.alert_level === 'high'
+        ? '<span class="dp-tag dp-tag-alert">优生普遍下滑</span>'
+        : ee?.alert_level === 'warn'
+          ? '<span class="dp-tag dp-tag-warn">优生偏弱关注</span>'
+          : '';
+
+    const kpiStrip = vs?.available
+      ? `<div class="dp-kpis">
+        <div><small>${e(hL)}尖优变化</small><b>${declineDeltaSpan(vs.high.delta_count, 0, '人')} <em>${signed(vs.high.delta_rate, 1, '%')}</em></b><span>${n(vs.high.prev_count, 0)} → ${n(vs.high.curr_count, 0)}人</span></div>
+        <div><small>${e(mL)}基本盘变化</small><b>${declineDeltaSpan(vs.main.delta_count, 0, '人')} <em>${signed(vs.main.delta_rate, 1, '%')}</em></b><span>${n(vs.main.prev_count, 0)} → ${n(vs.main.curr_count, 0)}人</span></div>
+        <div><small>总分离均差(排难度)</small><b>${declineDeltaSpan(vs.mean.delta_mean_diff, 1, '分')}</b><span>班均第${vs.mean.class_rank_prev ?? '—'}→第${vs.mean.class_rank_curr ?? '—'}名</span></div>
+        <div><small>后20%尾部人数</small><b>${declineDeltaSpan(vs.bottom20.delta_count, 0, '人', true)}</b><span>${n(vs.bottom20.prev_count, 0)} → ${n(vs.bottom20.curr_count, 0)}人</span></div>
+        <div><small>原${e(mL)}优生走势</small><b>${ee?.main?.prev_count ? `<span class="${(ee.main.avg_rank_change || 0) < 0 ? 'dp-neg' : 'dp-pos'}">${ee.main.declined_count}/${ee.main.prev_count}降</span>` : '—'}</b><span>${ee?.main?.prev_count ? `均变${signed(ee.main.avg_rank_change, 1)} · 掉线${ee.main.drop_out_count}` : '无匹配'}</span></div>
+      </div>`
+      : '';
+
+    const tRows = brief.total_tiers?.rows || [];
+    const tierStrip = tRows.length
+      ? `<div class="dp-tiers">${tRows
+          .map(t => {
+            const isLast = t.cum_pct >= 99.9;
+            const cnt = isLast ? t.count : t.cum_count;
+            const rate = isLast ? t.rate : t.cum_rate;
+            const dVal = isLast ? t.delta_count : t.delta_cum_count;
+            return `<div><small>${e(t.level)} · ${isLast ? '后10%' : `前${n(t.cum_pct, 0)}%`}</small><b>${n(cnt, 0)}人 <em>${pctText(rate)}</em></b><span>${dVal != null ? `较上次 ${declineDeltaSpan(dVal, 0, '人', isLast)}` : `本档${n(t.count, 0)}人`}</span></div>`;
+          })
+          .join('')}</div>`
+      : '';
+
+    const subRows = (brief.subject_diagnosis || [])
+      .map(s => {
+        const tCls =
+          s.mismatch_tone === 'alert'
+            ? 'dp-tag-alert'
+            : s.mismatch_tone === 'warn'
+              ? 'dp-tag-warn'
+              : s.mismatch_tone === 'good'
+                ? 'dp-tag-good'
+                : 'dp-tag-flat';
+        return `<tr>
+          <td><b>${e(s.subject)}</b></td>
+          <td class="c">${e(s.teacher || '—')}</td>
+          <td class="num">${n(s.mean)} <small>(${signed(s.mean_diff, 1)})</small></td>
+          <td class="num">${declineDeltaSpan(s.delta_prev_mean_diff, 1, '分')}</td>
+          <td class="num">${declineDeltaSpan(s.delta_prev_high_count, 0)} / ${declineDeltaSpan(s.delta_prev_main_count, 0)}</td>
+          <td class="num">${n(s.high.achievers, 0)} (${signed(s.high.gap, 0)}) / ${n(s.main.achievers, 0)} (${signed(s.main.gap, 0)})</td>
+          <td class="c"><span class="dp-tag ${tCls}">${e(s.mismatch_label)}</span></td>
+        </tr>`;
+      })
+      .join('');
+
+    const allDeclining = mergeClassDeclineStudents(brief);
+    const shownStu = allDeclining.slice(0, 22);
+    const omitted = Math.max(0, allDeclining.length - shownStu.length);
+    const stuRows = shownStu.length
+      ? shownStu
+          .map(s => {
+            const lvl = s.prev_level && s.curr_level ? `${e(s.prev_level)}→${e(s.curr_level)}` : e(s.curr_level || '—');
+            const subs = (s.drop_subjects || []).map(d => `${d.subject}↓${d.drop}`).join('、') || '—';
+            const reasons = (s.reasons || []).slice(0, 3).join(' · ');
+            return `<tr>
+              <td class="c"><span class="dp-tag ${s.tagCls}">${e(s.tag)}</span></td>
+              <td><b>${e(s.name)}</b></td>
+              <td class="c">${lvl}</td>
+              <td class="num">${n(s.prev_rank, 0)}→<b>${n(s.curr_rank, 0)}</b></td>
+              <td class="num dp-neg">${s.rank_drop > 0 ? `↓${n(s.rank_drop, 0)}` : '—'}</td>
+              <td>${e(reasons)}</td>
+              <td class="dp-neg">${e(subs)}</td>
+              <td>${e(s.action_hint)}</td>
+            </tr>`;
+          })
+          .join('')
+      : '<tr><td colspan="8" class="c dp-pos">本班较上次无明显下滑优生或红/黄预警学生，整体走势稳健。</td></tr>';
+
+    return `<section class="dp-page dp-class-page" data-focus-class="${focus ? '1' : '0'}">
+      <header class="dp-head">
+        <div>
+          <div class="dp-brand"><span></span>融侨学迹 · 较上次下滑与优生预警专报</div>
+          <h1>${e(m.grade)} · ${e(m.class)}班 <span class="dp-tag ${vCls}">${e(v.label)}</span> ${eeBadge}</h1>
+        </div>
+        <div class="dp-head-meta">
+          <strong>${e(m.exam_name)}（${e(m.exam_date)}）</strong>
+          <small>对比：${e(baseName)} ｜ 班主任：${e(m.homeroom || '未录入')} ｜ 实考 ${n(brief.headline.participants, 0)} 人</small>
+        </div>
+      </header>
+
+      <div class="dp-verdict-line"><b>总体定调：</b>${e(v.summary_text)}</div>
+      ${kpiStrip}
+      ${tierStrip}
+
+      <div class="dp-sec-title">一、分学科较上次变化与双线贡献</div>
+      <table class="dp-table dp-sub-table">
+        <thead><tr>
+          <th style="width:42px">学科</th><th class="c" style="width:52px">教师</th>
+          <th class="num" style="width:74px">均分(离均)</th><th class="num" style="width:66px">较上次离均</th>
+          <th class="num" style="width:72px">较上次${e(hL)}/${e(mL)}</th><th class="num">${e(hL)}(差) / ${e(mL)}(差)</th>
+          <th class="c" style="width:78px">双线诊断</th>
+        </tr></thead>
+        <tbody>${subRows}</tbody>
+      </table>
+
+      <div class="dp-sec-title">二、本次下滑优生与重点预警学生明细（共 ${allDeclining.length} 人${omitted ? `，本页列前 ${shownStu.length} 人` : ''}）</div>
+      <table class="dp-table dp-stu-table">
+        <thead><tr>
+          <th class="c" style="width:62px">级别/来源</th><th style="width:52px">姓名</th><th class="c" style="width:52px">总分档</th>
+          <th class="num" style="width:64px">上→本次</th><th class="num" style="width:38px">退步</th>
+          <th>预警原因</th><th style="width:94px">骤降学科</th><th>约谈跟进建议</th>
+        </tr></thead>
+        <tbody>${stuRows}</tbody>
+      </table>
+      ${omitted ? `<div class="dp-omit">注：另有 ${omitted} 名轻度波动学生未在本页展开，以保证每班 1 页 A4 清晰排版。</div>` : ''}
+
+      <div class="dp-notes">
+        <div class="dp-note-row"><span>约谈原因与整改措施：</span></div>
+        <div class="dp-sign-row"><span>参会领导：______________</span><span>班主任：______________</span><span>复盘节点：____/____</span></div>
+      </div>
+      <footer class="dp-foot"><span>${e(m.grade)} · ${e(m.class)}班 · 对比：${e(baseName)}</span><span>${e(Z.versionLabel(m))} · 融侨学迹</span></footer>
+    </section>`;
+  }
+
+  function printDeclineReport(briefs, opts = {}) {
+    const list = (Array.isArray(briefs) ? briefs : [briefs]).filter(Boolean);
+    if (!list.length) return;
+    const singleClass = Boolean(opts.singleClass) || list.length === 1;
+    const focusCount = list.filter(isDeclineFocusClass).length;
+    const defaultFocusOnly = !singleClass && opts.defaultFocusOnly !== false && focusCount > 0;
+    const first = list[0];
+    const title = singleClass
+      ? `${first.meta.grade} ${first.meta.class}班 较上次下滑与优生预警页`
+      : `${first.meta.grade} 较上次下滑与优生预警专报`;
+
+    const summaryHTML = singleClass ? '' : declineSummaryPageHTML(list);
+    const classPagesHTML = list
+      .slice()
+      .sort((a, b) => {
+        const fa = isDeclineFocusClass(a) ? 0 : 1;
+        const fb = isDeclineFocusClass(b) ? 0 : 1;
+        if (fa !== fb) return fa - fb;
+        return (a.vs_prev?.verdict?.score ?? 0) - (b.vs_prev?.verdict?.score ?? 0);
+      })
+      .map(declineClassPageHTML)
+      .join('');
+
+    const doc = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${e(title)} · 融侨学迹</title><style>${Z.designTokensCSS()}
+      *{box-sizing:border-box}
+      body{margin:0;background:var(--nav-active);color:var(--control-dark-hover);font:10px/1.38 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      .controls{position:sticky;top:0;z-index:40;background:var(--surface);padding:9px 20px;border-bottom:1px solid var(--line-strong);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;box-shadow:0 2px 10px rgb(var(--shadow-deep-rgb) / .06)}
+      .controls-left{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+      .controls button{font:inherit;padding:6px 14px;border:1px solid var(--primary);border-radius:6px;background:var(--primary);color:var(--ink-inverse);cursor:pointer;font-weight:650;font-size:12px}
+      .controls button:hover{background:var(--primary-dark)}
+      .controls label{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--ink-secondary);cursor:pointer;user-select:none}
+      .controls small{color:var(--print-placeholder-1);font-size:11.5px}
+      .pages{padding:16px;display:grid;gap:16px;justify-items:center}
+      .dp-page{width:194mm;max-width:100%;background:var(--surface);padding:8mm 9mm;border-radius:4px;box-shadow:0 4px 18px rgb(var(--shadow-deep-rgb) / .10);break-before:page;page-break-before:always;--dp-fs:9.4px;--dp-py:2.5px}
+      .dp-page:first-of-type{break-before:auto;page-break-before:auto}
+      body.focus-only .dp-class-page[data-focus-class="0"]{display:none}
+      body.bw-preview .pages{filter:grayscale(100%) contrast(1.08)}
+      .dp-head{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;padding-bottom:5px;margin-bottom:6px;border-bottom:2px solid var(--primary-dark)}
+      .dp-brand{display:inline-flex;align-items:center;gap:5px;font-size:9px;font-weight:700;color:var(--primary);margin-bottom:2px}
+      .dp-brand span{display:inline-block;width:6px;height:6px;border-radius:2px;background:var(--primary)}
+      .dp-head h1{margin:0;font-size:15.5px;line-height:1.25;color:var(--control-dark-hover);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+      .dp-head-meta{text-align:right;font-size:9.2px;color:var(--print-muted-1);line-height:1.4}
+      .dp-head-meta strong{display:block;font-size:10.5px;color:var(--primary-dark)}
+      .dp-verdict-line{padding:5px 8px;border-radius:4px;background:var(--surface-tint);border:1px solid var(--tpl-group-row);border-left:3px solid var(--primary);font-size:9.8px;margin-bottom:6px}
+      .dp-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-bottom:5px}
+      .dp-kpis>div{border:1px solid var(--tpl-group-row);border-radius:4px;padding:3.5px 6px;background:var(--surface-subtle)}
+      .dp-kpis>div>small,.dp-tiers>div>small{display:block;font-size:8.4px;color:var(--print-muted-1);font-weight:600}
+      .dp-kpis b{display:block;font-size:12px;color:var(--control-dark-hover);line-height:1.25}
+      .dp-kpis b em,.dp-tiers b em{font-style:normal;font-size:8.8px;font-weight:600;color:var(--primary-dark);margin-left:2px}
+      .dp-kpis>div>span,.dp-tiers>div>span{display:block;font-size:8.3px;color:var(--print-placeholder-1)}
+      .dp-tiers{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin-bottom:6px}
+      .dp-tiers>div{border:1px solid var(--line-strong);border-radius:4px;padding:3px 5px;background:var(--surface)}
+      .dp-tiers b{display:block;font-size:10.8px;color:var(--control-dark-hover);line-height:1.2}
+      .dp-sec-title{font-size:10.4px;font-weight:700;color:var(--primary-dark);margin:6px 0 3.5px;padding-left:6px;border-left:3px solid var(--primary)}
+      .dp-table{width:100%;border-collapse:collapse;font-size:var(--dp-fs);margin-bottom:5px}
+      .dp-table thead{display:table-header-group}
+      .dp-table tr{break-inside:avoid;page-break-inside:avoid}
+      .dp-table th,.dp-table td{border:1px solid var(--print-bar-fill-1);padding:var(--dp-py) 4px;text-align:left;vertical-align:middle}
+      .dp-table th{background:var(--primary-soft);color:var(--print-control-dark-3);font-weight:650;font-size:calc(var(--dp-fs) - 0.3px)}
+      .dp-table tbody tr:nth-child(even) td{background:var(--prompt-surface)}
+      .dp-table .num{text-align:right;white-space:nowrap}
+      .dp-table .c{text-align:center}
+      .dp-pos{color:var(--good);font-weight:650}
+      .dp-neg{color:var(--danger);font-weight:650}
+      .dp-muted{color:var(--print-placeholder-1)}
+      .dp-tag{display:inline-block;padding:0.5px 5px;border-radius:3px;font-size:8.6px;font-weight:650;white-space:nowrap}
+      .dp-tag-alert{background:var(--danger-bg);color:var(--danger);border:1px solid var(--danger-border)}
+      .dp-tag-warn{background:var(--warn-bg);color:var(--warn);border:1px solid var(--warn-border)}
+      .dp-tag-good{background:var(--tier-a2-bg);color:var(--good);border:1px solid var(--good-border)}
+      .dp-tag-flat{background:var(--seg-track);color:var(--print-muted-1)}
+      .dp-omit{font-size:8.5px;color:var(--print-muted-1);margin:-2px 0 4px}
+      .dp-note-box{margin-top:8px;padding:6px 9px;border-radius:4px;background:var(--surface-subtle);border:1px solid var(--line-strong);font-size:9.3px;color:var(--ink-secondary);line-height:1.5}
+      .dp-notes{margin-top:6px;padding:5px 8px;border:1px solid var(--tpl-group-row);border-radius:4px;background:var(--prompt-surface);font-size:9px;color:var(--print-muted-1)}
+      .dp-note-row{min-height:22px;border-bottom:1px dashed var(--diverge-axis);padding-bottom:3px;font-weight:600}
+      .dp-sign-row{display:flex;justify-content:space-between;gap:8px;padding-top:5px}
+      .dp-foot{display:flex;justify-content:space-between;align-items:center;margin-top:6px;padding-top:4px;border-top:1px solid var(--tpl-group-row);font-size:8.5px;color:var(--print-placeholder-1)}
+      @page{size:A4 portrait;margin:7mm 8mm}
+      @media print{
+        body{background:var(--surface)}
+        .controls{display:none!important}
+        .pages{padding:0;display:block;filter:none!important}
+        .dp-page{width:auto;padding:0;margin:0;border-radius:0;box-shadow:none}
+      }
+    </style></head><body class="${defaultFocusOnly ? 'focus-only' : ''}">
+      <div class="controls">
+        <div class="controls-left">
+          <button onclick="window.print()">打印 / 存为 PDF</button>
+          ${
+            !singleClass && focusCount > 0 && focusCount < list.length
+              ? `<label><input type="checkbox" id="dp-focus-toggle" checked onchange="document.body.classList.toggle('focus-only',this.checked);window._fitDeclinePages()">仅打印下滑/预警班（${focusCount}/${list.length} 班 + 1页总览）</label>`
+              : ''
+          }
+          <label><input type="checkbox" onchange="document.body.classList.toggle('bw-preview',this.checked)">黑白打印预览</label>
+          <small>${e(title)} · 每班严格 1 页 A4 竖版</small>
+        </div>
+        <small>融侨学迹 · 较上次下滑与优生预警专报</small>
+      </div>
+      <div class="pages">${summaryHTML}${classPagesHTML}</div>
+      <script>
+        (function(){
+          const LIMIT_PX = 1015;
+          function fitAll(){
+            document.querySelectorAll('.dp-class-page').forEach(pg => {
+              if (pg.offsetParent === null) return;
+              let fs = 9.4, py = 2.5, guard = 0;
+              pg.style.setProperty('--dp-fs', fs + 'px');
+              pg.style.setProperty('--dp-py', py + 'px');
+              while (pg.getBoundingClientRect().height > LIMIT_PX && (fs > 7.4 || py > 0.9) && guard < 36) {
+                if (py > 1.1) py = Math.max(0.9, py - 0.3);
+                else fs = Math.max(7.4, fs - 0.25);
+                pg.style.setProperty('--dp-fs', fs.toFixed(2) + 'px');
+                pg.style.setProperty('--dp-py', py.toFixed(2) + 'px');
+                guard++;
+              }
+            });
+          }
+          window._fitDeclinePages = fitAll;
+          if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fitAll);
+          else fitAll();
+          window.addEventListener('beforeprint', fitAll);
+        })();
+      </script>
+    </body></html>`;
+
+    Z.openPrintDocument(doc, 'width=1000,height=880');
+  }
+
   window.LeaderPrintStudio = {
     MODULES,
     PRESETS,
@@ -1265,5 +1750,6 @@
     printSingleComparison,
     printSingleLevers,
     printTeacherSafePacket,
+    printDeclineReport,
   };
 })();

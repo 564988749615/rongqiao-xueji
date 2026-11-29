@@ -982,11 +982,14 @@ def _cohort_drop_stats(
             worst.append({
                 "id": sid,
                 "name": cs["name"],
+                "prev_level": (ps.get("levels") or {}).get("总分"),
+                "curr_level": (cs.get("levels") or {}).get("总分"),
                 "prev_rank": pr,
                 "curr_rank": cr,
                 "rank_drop": max(0, -gain),
                 "dropped_out": not in_curr,
                 "top_drop_sub": sub_drops[0][1] if sub_drops else "",
+                "drop_subjects": [{"subject": sub, "drop": d} for d, sub in sub_drops[:2]],
             })
     worst.sort(key=lambda x: (not x["dropped_out"], -x["rank_drop"], x["curr_rank"] or 999999))
     sorted_ch = sorted(changes)
@@ -1005,6 +1008,7 @@ def _cohort_drop_stats(
         "median_rank_change": rounded(med, 1),
         "top_drop_subjects": [{"subject": sub, "count": cnt} for sub, cnt in sub_drop_counter.most_common(3)],
         "worst_students": worst[:4],
+        "declining_students": worst[:20],
     }
 
 
