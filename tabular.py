@@ -29,10 +29,6 @@ def suffix(filename: str) -> str:
     return Path(str(filename or '')).suffix.lower()
 
 
-def is_supported(filename: str) -> bool:
-    return suffix(filename) in XLSX_SUFFIXES or suffix(filename) == CSV_SUFFIX
-
-
 def decode_csv(content: bytes) -> Rows:
     """Decode CSV bytes (UTF-8 with/without BOM, or GB18030) and sniff `,` / tab / `;` delimiters."""
     for encoding in CSV_ENCODINGS:
