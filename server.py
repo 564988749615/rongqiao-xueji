@@ -1132,46 +1132,62 @@ class Handler(BaseHTTPRequestHandler):
         )
         return self.send(target.read_bytes(), mime=mime)
 
-    def do_GET(self):
+    _FAILURE_MESSAGES = {
+        'GET': '读取未完成，请查看启动窗口或重试。',
+        'POST': '操作未完成，原有数据已保留。请检查文件格式或重试。',
+    }
+
+    def respond(self, method: str, run) -> None:
+        """Error policy for every request.
+
+        ValueError carries a user-facing message (400). Malformed requests (bad JSON, missing keys,
+        wrong types) get a generic 400 without leaking internals. Anything else is logged and is a 500.
+        """
         try:
-            parsed = urlparse(self.path)
-            path = unquote(parsed.path)
-            if self.dispatch('GET', path, parse_qs(parsed.query), {}):
-                return
-            if path.startswith('/api/'):
-                return self.error('没有这个接口。', 404)
-            self.serve_static(path)
-        except (ValueError, KeyError, TypeError) as exc:
+            run()
+        except json.JSONDecodeError:
+            self.error('请求格式不正确。')
+        except ValueError as exc:
             self.error(str(exc))
+        except (KeyError, TypeError) as exc:
+            print(f'{method} rejected malformed request: {type(exc).__name__}: {str(exc)[:120]}', file=sys.stderr)
+            self.error('请求内容不完整或格式不正确，请刷新页面后重试。')
         except (BrokenPipeError, ConnectionResetError):
             pass
         except Exception as exc:
-            print(f'GET failed: {type(exc).__name__}', file=sys.stderr)
-            self.error('读取未完成，请查看启动窗口或重试。', 500)
+            print(f'{method} failed: {type(exc).__name__}: {str(exc)[:180]}', file=sys.stderr)
+            self.error(self._FAILURE_MESSAGES[method], 500)
+
+    def do_GET(self):
+        self.respond('GET', self._get)
 
     def do_POST(self):
-        try:
-            origin = self.headers.get('Origin')
-            if origin and urlparse(origin).netloc != self.headers.get('Host'):
-                return self.error('此操作仅允许从本机软件页面发起。', 403)
-            if 'application/json' not in self.headers.get('Content-Type', ''):
-                return self.error('请使用软件页面提交。', 415)
-            length = int(self.headers.get('Content-Length', '0'))
-            if length <= 0 or length > MAX_REQUEST:
-                return self.error('请求过大或为空，文件请控制在20MB以内。', 413)
-            payload = json.loads(self.rfile.read(length))
-            if not isinstance(payload, dict):
-                raise ValueError('请求格式不正确。')
-            if not self.dispatch('POST', unquote(urlparse(self.path).path), {}, payload):
-                self.error('没有这个操作。', 404)
-        except (ValueError, KeyError, TypeError, binascii.Error) as exc:
-            self.error(str(exc))
-        except (BrokenPipeError, ConnectionResetError):
-            pass
-        except Exception as exc:
-            print(f'POST failed: {type(exc).__name__}: {str(exc)[:180]}', file=sys.stderr)
-            self.error('操作未完成，原有数据已保留。请检查文件格式或重试。', 500)
+        self.respond('POST', self._post)
 
+    def _get(self):
+        parsed = urlparse(self.path)
+        path = unquote(parsed.path)
+        if self.dispatch('GET', path, parse_qs(parsed.query), {}):
+            return
+        if path.startswith('/api/'):
+            return self.error('没有这个接口。', 404)
+        self.serve_static(path)
+
+    def _post(self):
+        origin = self.headers.get('Origin')
+        if origin and urlparse(origin).netloc != self.headers.get('Host'):
+            return self.error('此操作仅允许从本机软件页面发起。', 403)
+        if 'application/json' not in self.headers.get('Content-Type', ''):
+            return self.error('请使用软件页面提交。', 415)
+        raw_length = self.headers.get('Content-Length', '0')
+        length = int(raw_length) if raw_length.isdigit() else 0
+        if length <= 0 or length > MAX_REQUEST:
+            return self.error('请求过大或为空，文件请控制在20MB以内。', 413)
+        payload = json.loads(self.rfile.read(length))
+        if not isinstance(payload, dict):
+            raise ValueError('请求格式不正确。')
+        if not self.dispatch('POST', unquote(urlparse(self.path).path), {}, payload):
+            self.error('没有这个操作。', 404)
 
 def main():
     parser = argparse.ArgumentParser()

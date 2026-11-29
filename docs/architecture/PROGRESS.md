@@ -34,6 +34,8 @@ tests/check.sh --ui            # 另加 5 套浏览器验收（需本机 Chrome 
 | E15 | Excel 外观（字体/色值 ~40 处）、防注入函数 ×2、版本标签 ×5、模板生成器 ×5 分散且样式分叉；模板与解析器无一致性保障 | exporter/distribution/workbook/item_analysis | ✅ 批次 7 |
 | E16 | 前端“数据版本”标签拼接 ×8（措辞不一） | web/*.js | ✅ 批次 8 |
 | E17 | 表头词汇在小题分/更正表解析器中复制且漂移，更正表不做表头归一化 | item_analysis/workbook | ✅ 批次 9 |
+| E18 | GET/POST 两套异常处理；KeyError/TypeError 与 JSON 错误把内部信息回传用户 | server.py | ✅ 批次 10 |
+| E19 | 考试时间顺序 3 种定义（rowid / 随机 id / history 自排），同日考试顺序不稳定 | store/history | ✅ 批次 10 |
 | E14 | 浏览器验收脚本腐化（2/4 在 HEAD 失败；quick 脚本默认端口写死） | tests/*.cjs | ✅ 批次 5 |
 
 ## 任务池（按价值/风险排序）
@@ -62,6 +64,8 @@ tests/check.sh --ui            # 另加 5 套浏览器验收（需本机 Chrome 
   均大幅改写 `web/leader.js`、`leader-brief.js`、`*.css`、`*.html`。`leader.js` 的 54 行超长单行重排、
   CSS 变量收敛、页面模块拆分等会与这些分支全面冲突，待选定设计方向后再做。本分支对 `web/` 的改动仅限
   批次 4 的格式化绑定（每个文件顶部 1–3 行），合并时冲突面很小。
+- **P-3 学生成长卡双渲染。** 卡片数据由 `distribution.build_student_cards` 单一计算，但浏览器打印版（`leader-cards.js`）与 ZIP 单文件版（`distribution._render_standalone_student_card_html`）各自渲染同一卡片设计。合并需选定一种版式为准，属设计决策；与 P-1 一并处理。
+- **P-4 `build_class_brief` 1100 行单函数。** 接口简单、各分节顺序依赖共享局部变量，按 Ousterhout 的深模块观点暂不强拆；真实问题是 `all_classes` 时每班重复评估全年级比例（班数 × 考试数 × 3 次）。建议引入年级级上下文一次计算后复用——这是性能与结构的联合改造，待有性能诉求时实施。
 - **P-2 S3“未配置”提示统一为“请先保存连接配置”**（原快照列表接口为“请先填写连接信息”）。如需保留两种文案请告知。
 
 ## 批次记录
@@ -130,3 +134,8 @@ tests/check.sh --ui            # 另加 5 套浏览器验收（需本机 Chrome 
 - `workbook.header_key` 公开；小题分与更正表解析器复用 `CLASS_HEADERS` / `NAME_HEADERS` 并做统一归一化。
 - 学号语义差异保留并显式命名（`_ROW_KEY_HEADERS`），主导入词汇不扩充以保护已有学生身份键。
 - 验证：单测 + 架构测试全部通过。
+
+### 批次 10 · 错误策略与考试顺序（ADR-008、ADR-009）
+- `Handler.respond` 统一 GET/POST 错误处理；畸形请求不再泄露内部异常文本。
+- 考试顺序收敛到 `store._OLDEST_FIRST/_NEWEST_FIRST`（rowid 决胜），删除 `history` 自排序；API 回放场景因此变为确定性（此前同秒保存的两场考试顺序随机）。
+- 验证：单测、架构测试、API 回放全部通过；新增 `ErrorPolicyTests`（3）与 `ExamOrderTests`。

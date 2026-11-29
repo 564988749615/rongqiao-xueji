@@ -89,6 +89,8 @@ def calculate_history(saved_rows: list, payload: dict, analyze_fn, summary_fn) -
         requested_ids = list(dict.fromkeys(requested_ids))
 
     saved = list(saved_rows)
+    # `saved_rows` arrive in the canonical chronological order (store.exam_rows); keep it.
+    position = {r['id']: i for i, r in enumerate(saved)}
     if requested_ids is not None:
         saved_by_id = {r['id']: r for r in saved}
         missing = [exam_id for exam_id in requested_ids if exam_id not in saved_by_id]
@@ -96,7 +98,7 @@ def calculate_history(saved_rows: list, payload: dict, analyze_fn, summary_fn) -
             raise ValueError('选择的考试不属于当前年级或已被归档。')
         saved = [saved_by_id[exam_id] for exam_id in requested_ids]
 
-    saved.sort(key=lambda r: (summary_fn(r).get('date', ''), r['created_at'], r['id']))
+    saved.sort(key=lambda r: position[r['id']])
 
     requested = payload.get('weights', {})
     if not isinstance(requested, dict):

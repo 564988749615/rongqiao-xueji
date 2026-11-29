@@ -36,6 +36,9 @@ _SUMMARY_COLUMNS = (
     'id, name, grade, term, exam_date, filename, imported_at, row_count, subject_count, '
     'edit_count, data_version, published_at, rules, archived, created_at, updated_at'
 )
+# Canonical chronological order of exams; same-day ties fall back to save order.
+_OLDEST_FIRST = 'exam_date, created_at, rowid'
+_NEWEST_FIRST = 'exam_date DESC, created_at DESC, rowid DESC'
 _ACTIVE_EDITS = f"exam_id=? AND revoked_at IS NULL AND subject != '{UNLOCK_SUBJECT}'"
 
 
@@ -242,7 +245,7 @@ def exam_rows(
     if exclude_id is not None:
         clauses.append('id!=?')
         params.append(exclude_id)
-    order = 'exam_date DESC, created_at DESC, id DESC' if newest_first else 'exam_date, created_at, id'
+    order = _NEWEST_FIRST if newest_first else _OLDEST_FIRST
     columns = _SUMMARY_COLUMNS if summary_only else '*'
     return conn.execute(
         f'SELECT {columns} FROM exams WHERE {" AND ".join(clauses)} ORDER BY {order}', params
@@ -260,7 +263,7 @@ def list_exam_summaries(*, archived: bool = False) -> list[dict]:
     with db() as conn:
         rows = conn.execute(
             f'SELECT {_SUMMARY_COLUMNS} FROM exams WHERE archived=? '
-            'ORDER BY exam_date DESC, created_at DESC, rowid DESC',
+            f'ORDER BY {_NEWEST_FIRST}',
             (1 if archived else 0,),
         ).fetchall()
     return [exam_summary(r) for r in rows]

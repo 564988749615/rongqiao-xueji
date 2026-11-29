@@ -69,7 +69,7 @@ def run_scenario(repo: Path, port: int) -> str:
         # Named copy of the sample so cross-exam identity features (flow, drops, growth) engage.
         named = json.loads(json.dumps(ex))
         named.pop('id', None)
-        named.update(name='初三定时练习（二·实名）')
+        named.update(name='初三定时练习（二·实名）', date='2026-10-20')
         for i, row in enumerate(named['rows']):
             row.update(name=f'学生{i:04d}', id=f"name:{row['class']}:学生{i:04d}", identity_reliable=True)
         e1 = call('/api/exams', dict(dataset=named))

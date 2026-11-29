@@ -419,3 +419,42 @@ class ServiceTests(LiveServerTestCase):
 
 if __name__=='__main__':
     unittest.main()
+
+
+class ErrorPolicyTests(LiveServerTestCase):
+    """Malformed requests get a clear 400 without internal details; domain errors keep their message."""
+
+    def post_bytes(self, path, body: bytes):
+        req = Request(self.base + path, data=body, headers={'Content-Type': 'application/json'})
+        try:
+            urlopen(req, timeout=10)
+        except HTTPError as err:
+            return err.code, json.loads(err.read())['error']
+        self.fail('expected an error')
+
+    def test_invalid_json_is_a_plain_400(self):
+        self.assertEqual(self.post_bytes('/api/analyze', b'{not json'), (400, '请求格式不正确。'))
+
+    def test_wrong_payload_shape_does_not_leak_internals(self):
+        # Columns given as a number used to surface "object of type 'int' has no len()".
+        code, message = self.post_bytes('/api/export/xlsx', json.dumps({'analysis': {'tables': [{'columns': 5}]}}).encode())
+        self.assertEqual((code, message), (400, '请求内容不完整或格式不正确，请刷新页面后重试。'))
+
+    def test_domain_error_message_is_kept(self):
+        self.assertEqual(self.post_error('/api/notes', {'exam_id': 'missing', 'text': 'x'}), (400, '找不到这场考试，请刷新考试列表。'))
+
+
+class ExamOrderTests(LiveServerTestCase):
+    """One chronological order everywhere: date, save time, then save order (never random ids)."""
+
+    def test_same_day_exams_follow_save_order(self):
+        csv = '班级,学号,姓名,语文\n01,001,甲,90\n01,002,乙,80\n'
+        ids = []
+        for name in ('同日一', '同日二', '同日三'):
+            ds = self.call('/api/import', dict(filename='a.csv', content=base64.b64encode(csv.encode()).decode(),
+                                               metadata=dict(name=name, grade='初一', date='2026-09-01')))
+            ids.append(self.call('/api/exams', dict(dataset=ds))['id'])
+        self.assertEqual([x['id'] for x in self.call('/api/exams')['exams']], ids[::-1])
+        self.assertEqual([x['id'] for x in self.call('/api/trends?grade=%E5%88%9D%E4%B8%80')['exams']], ids)
+        history = self.call('/api/history', dict(grade='初一', exam_ids=ids[::-1]))
+        self.assertEqual([x['id'] for x in history['exams']], ids)

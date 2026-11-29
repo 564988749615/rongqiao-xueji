@@ -104,3 +104,22 @@ CSV 解码与 xlsx 打开。行为分裂：只有两条路径支持加密文件�
 主导入词汇本身不扩充（扩充会改变已有考试的学生身份键，破坏历次关联）。
 
 **防回归**：`VocabularyRules`（含“班级”/“姓名”的集合字面量只允许在 workbook.py）；`HeaderVocabularyTests`。
+
+## ADR-008 统一请求错误策略（已采纳）
+
+**背景**：GET / POST 各写一套异常处理；`KeyError` / `TypeError`（只可能来自畸形请求或缺陷）被当作用户错误原样回传
+（如 `object of type 'int' has no len()`），JSON 解析失败回传英文，`Content-Length` 非数字回传 `invalid literal for int()`。
+
+**决策**：`Handler.respond` 为唯一错误策略：`ValueError` = 面向用户的中文消息（400）；畸形 JSON = “请求格式不正确。”（400）；
+`KeyError`/`TypeError` = 通用提示（400）并在启动窗口记录类型；其余异常记录并返回 500。领域代码只用 `ValueError` 表达可预期错误。
+
+**防回归**：`tests/test_service.py::ErrorPolicyTests`。
+
+## ADR-009 考试时间顺序只有一个定义（已采纳）
+
+**背景**：考试列表以 `rowid` 决胜，时间线/历次/班情以随机 UUID `id` 决胜，`history.py` 又自行排序一次。
+同日同秒保存的考试（批量导入很常见）在不同页面顺序不一致，且每次启动可能不同——班情“上一场”对比随之漂移。
+
+**决策**：`store._OLDEST_FIRST` / `_NEWEST_FIRST`（日期 → 保存时间 → 保存顺序 `rowid`）是唯一顺序；`history` 保持传入顺序。
+
+**防回归**：`ExamOrderTests`；排序 SQL 只在 store.py（`LayeringRules.test_sql_only_in_store`）。
