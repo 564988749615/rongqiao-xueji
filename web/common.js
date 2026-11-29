@@ -25,6 +25,14 @@
   // Fixed decimals without thousands separators (axis labels, bar values).
   const fixed = (value, digits = 1) => (isBlank(value) ? '—' : Number(value).toFixed(digits));
   // Provenance stamp required on every export and print (DESIGN.md); mirrors exporter.version_label.
+  // Inline so print windows (which embed only design tokens, not common.css rules) render it identically.
+  const SCOPE_NOTICE_STYLE =
+    'margin:8px 0;padding:6px 10px;border:1px solid var(--warn-border);border-radius:6px;background:var(--warn-bg);color:var(--warn);font-size:13px;line-height:1.5';
+  // Cross-exam comparison over a different population (classes or head count changed): one notice everywhere.
+  const scopeNotice = meta =>
+    meta?.scope_change?.message
+      ? `<p class="scope-notice" role="note" style="${SCOPE_NOTICE_STYLE}">⚠ ${escape(meta.scope_change.message)}</p>`
+      : '';
   const versionLabel = meta => {
     const v = Number(meta?.data_version) || 1,
       edits = Number(meta?.edit_count) || 0;
@@ -483,6 +491,7 @@
     pct,
     fixed,
     versionLabel,
+    scopeNotice,
     option,
     btn,
     tableHTML,

@@ -322,3 +322,14 @@ API 回放与改前逐字一致。
 
 **防回归**：`CohortLabelAndTermDerivationRules`、`CohortLabelServiceTests`；`test_term_options_match_workbook_and_inference_stays_server_side`。
 
+
+## ADR-026 参考范围变化只提示，不改写名次（已采纳，2026-11-29）
+
+**背景**：初2029届“定时练习二”有 22 个班 914 人参考，“定时练习三”只有 20 个班 873 人（不含长江校区）。
+名次是在各自参考人群里排的，人群一变，所有人的名次都会跟着变，“退步/进步 N 名”里就混进了和学业无关的因素。
+
+**决策**：`class_brief._scope_change` 在对比基准与本次的班级集合不同，或参考人数变化超过 3% 时，在 `brief.meta.scope_change` 里给出一句提示。
+`Z.scopeNotice(meta)` 是唯一的渲染入口，班情总览、分模块打印册、下滑预警专报都使用它（行内样式只引用设计令牌，打印窗口也能正确显示）。
+暂不按共同学生重新排名：那样会改变全部名次口径，收益不确定，以后需要时再单独决策。
+
+**防回归**：`ScopeChangeNoticeTests`。

@@ -1098,6 +1098,7 @@
     const warnTotal = brief.student_warnings?.available ? brief.student_warnings.total || 0 : 0;
 
     const overviewHTML = `
+      ${Z.scopeNotice(m)}
       ${buildEliteAlertBannerHTML(brief)}
 
       ${buildVsPrevHTML(brief)}

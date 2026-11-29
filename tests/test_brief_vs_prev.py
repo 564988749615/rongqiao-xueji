@@ -180,3 +180,25 @@ class BriefVsPrevAndWarningsTests(LiveServerTestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ScopeChangeNoticeTests(LiveServerTestCase):
+    """Rank deltas across exams with different populations are flagged once, in brief.meta.scope_change."""
+
+    def _save(self, name, date, classes):
+        rows = [_row(i, cls, f'生{i}', 60 + (i * 7) % 40, 50 + (i * 11) % 50, 55 + (i * 13) % 45)
+                for i, cls in enumerate(c for c in classes for _ in range(10))]
+        return self.call('/api/exams', dict(dataset=_make_exam(name, date, rows)))['id']
+
+    def test_removed_classes_produce_one_notice(self):
+        self._save('练习一', '2026-10-01', ['01', '02', '03'])
+        eid = self._save('练习二', '2026-11-01', ['01', '02'])
+        meta = self.call('/api/class-brief', dict(exam_id=eid, **{'class': '01'}))['meta']
+        sc = meta['scope_change']
+        self.assertEqual((sc['prev_participants'], sc['curr_participants'], sc['removed_classes']), (30, 20, ['03']))
+        self.assertIn('少了 03 班', sc['message'])
+
+    def test_same_population_has_no_notice(self):
+        self._save('练习一', '2026-10-01', ['01', '02'])
+        eid = self._save('练习二', '2026-11-01', ['01', '02'])
+        self.assertIsNone(self.call('/api/class-brief', dict(exam_id=eid, **{'class': '01'}))['meta']['scope_change'])

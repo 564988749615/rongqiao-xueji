@@ -1871,6 +1871,45 @@ def _headline(c: _ClassContext, subject_diagnosis, borderline_high, borderline_m
     return headline
 
 
+_SCOPE_CHANGE_PCT = 3.0  # participant change (%) above which cross-exam ranks are flagged as not like-for-like
+
+
+def _scope_change(curr_analysis: dict, baseline: dict) -> dict | None:
+    """Notice when the comparison exam covered different classes or a markedly different number of students.
+
+    Ranks are positions within each exam's own population, so a changed population shifts every rank.
+    """
+    if baseline.get("exam") is None:
+        return None
+    base_info, base_analysis, _ = baseline["exam"]
+    prev_n, curr_n = base_analysis["summary"]["participants"], curr_analysis["summary"]["participants"]
+    prev_cls, curr_cls = list(base_analysis["classes"]), list(curr_analysis["classes"])
+    removed = [x for x in prev_cls if x not in curr_cls]
+    added = [x for x in curr_cls if x not in prev_cls]
+    change_pct = abs(curr_n - prev_n) / prev_n * 100 if prev_n else 0.0
+    if not removed and not added and change_pct <= _SCOPE_CHANGE_PCT:
+        return None
+    parts = []
+    if removed:
+        parts.append(f"少了 {'、'.join(removed)} 班")
+    if added:
+        parts.append(f"多了 {'、'.join(added)} 班")
+    detail = f"（{'，'.join(parts)}）" if parts else ""
+    return {
+        "compare_exam": base_info["name"],
+        "prev_classes": len(prev_cls),
+        "curr_classes": len(curr_cls),
+        "prev_participants": prev_n,
+        "curr_participants": curr_n,
+        "removed_classes": removed,
+        "added_classes": added,
+        "message": (
+            f"参考范围与「{base_info['name']}」不同：上次 {len(prev_cls)} 个班 {prev_n} 人，本次 {len(curr_cls)} 个班 {curr_n} 人{detail}。"
+            "名次变化里包含参考人数变化的影响，请结合分数与档位解读。"
+        ),
+    }
+
+
 def _comparison_baseline(c: _ClassContext, compare_exam_id):
     """The exam each student is compared with (chosen, else the previous one) and its reliable students."""
     grade_exams, curr_info, curr_analysis, prev_tl = c.grade_exams, c.curr_info, c.curr_analysis, c.prev_tl
@@ -2436,6 +2475,7 @@ def build_class_brief(
             "mentor_range": mentor_range,
             "classes": curr_analysis["classes"],
             "all_subjects": all_subjects,
+            "scope_change": _scope_change(curr_analysis, baseline),
         },
         "headline": headline,
         "vs_prev": vs_prev,

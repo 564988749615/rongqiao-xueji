@@ -1019,6 +1019,7 @@
           <span>班主任：${e(m.homeroom || '未录入')} ｜ 对比基准：${e(base ? base.name : '暂无')} ｜ ${e(Z.versionLabel(m))}</span>
         </div>
       </header>
+      ${Z.scopeNotice(m)}
       ${modHTML}
     </article>`;
   }
@@ -1442,6 +1443,7 @@
           <small>对比基准：${e(baseName)} ｜ 共 ${briefs.length} 个班 · 重点下滑/预警 ${briefs.filter(isDeclineFocusClass).length} 个班</small>
         </div>
       </header>
+      ${Z.scopeNotice(m)}
 
       <div class="dp-sec-title">一、总体较上次下滑班级一览（按综合走势从弱到强排序）</div>
       <table class="dp-table">
@@ -1575,6 +1577,7 @@
           <small>对比：${e(baseName)} ｜ 班主任：${e(m.homeroom || '未录入')} ｜ 实考 ${n(brief.headline.participants, 0)} 人</small>
         </div>
       </header>
+      ${Z.scopeNotice(m)}
 
       <div class="dp-verdict-line"><b>总体定调：</b>${e(v.summary_text)}</div>
       ${kpiStrip}
