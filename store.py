@@ -13,7 +13,7 @@ from pathlib import Path
 import sqlite3
 from typing import Iterable
 
-from workbook import infer_term_from_name, normalize_class
+from workbook import exam_chronology_key, infer_term_from_name, normalize_class
 
 DATA = Path(os.environ.get('ZHIXU_DATA_DIR', str(Path(__file__).resolve().parent / 'data'))).resolve()
 DB_FILENAME = 'zhixu.sqlite3'
@@ -36,9 +36,9 @@ _SUMMARY_COLUMNS = (
     'id, name, grade, term, exam_date, filename, imported_at, row_count, subject_count, '
     'edit_count, data_version, published_at, rules, archived, created_at, updated_at'
 )
-# Canonical chronological order of exams; same-day ties fall back to save order.
-_OLDEST_FIRST = 'exam_date, created_at, rowid'
-_NEWEST_FIRST = 'exam_date DESC, created_at DESC, rowid DESC'
+# SQL pre-order = save order; `chronological` then applies the canonical cohort order (stable sort keeps
+# save order as the final tie-breaker).
+_SAVE_ORDER = 'created_at, rowid'
 _ACTIVE_EDITS = f"exam_id=? AND revoked_at IS NULL AND subject != '{UNLOCK_SUBJECT}'"
 
 
@@ -245,11 +245,16 @@ def exam_rows(
     if exclude_id is not None:
         clauses.append('id!=?')
         params.append(exclude_id)
-    order = _NEWEST_FIRST if newest_first else _OLDEST_FIRST
     columns = _SUMMARY_COLUMNS if summary_only else '*'
-    return conn.execute(
-        f'SELECT {columns} FROM exams WHERE {" AND ".join(clauses)} ORDER BY {order}', params
-    ).fetchall()
+    rows = chronological(conn.execute(
+        f'SELECT {columns} FROM exams WHERE {" AND ".join(clauses)} ORDER BY {_SAVE_ORDER}', params
+    ).fetchall())
+    return rows[::-1] if newest_first else rows
+
+
+def chronological(rows: list) -> list:
+    """The only exam order: term → date → 期中/半期 before 期末 → save order (rows must arrive in save order)."""
+    return sorted(rows, key=lambda r: exam_chronology_key(r['name'], r['term'], r['exam_date']))
 
 
 def has_other_active_exams(conn: sqlite3.Connection, grade: str, exclude_id: str) -> bool:
@@ -259,14 +264,18 @@ def has_other_active_exams(conn: sqlite3.Connection, grade: str, exclude_id: str
 
 
 def list_exam_summaries(*, archived: bool = False) -> list[dict]:
-    """Exam list for the archive page: newest first, ties broken by insertion order."""
+    """Exam list for the archive page: cohorts by latest exam date, each cohort newest first."""
     with db() as conn:
         rows = conn.execute(
-            f'SELECT {_SUMMARY_COLUMNS} FROM exams WHERE archived=? '
-            f'ORDER BY {_NEWEST_FIRST}',
+            f'SELECT {_SUMMARY_COLUMNS} FROM exams WHERE archived=? ORDER BY {_SAVE_ORDER}',
             (1 if archived else 0,),
         ).fetchall()
-    return [exam_summary(r) for r in rows]
+    cohorts: dict[str, list] = {}
+    for row in rows:
+        cohorts.setdefault(row['grade'], []).append(row)
+    ordered = [chronological(group)[::-1] for group in cohorts.values()]
+    ordered.sort(key=lambda group: max(r['exam_date'] for r in group), reverse=True)
+    return [exam_summary(r) for group in ordered for r in group]
 
 
 def all_rows(conn: sqlite3.Connection, table: str, order: str = '') -> list[sqlite3.Row]:

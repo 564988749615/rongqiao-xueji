@@ -341,6 +341,21 @@ def infer_term_from_name(name: str, explicit_term: str = '') -> str:
     return raw[:20] if raw else ''
 
 
+_EXAM_KIND_RANK = (('期中', 1), ('半期', 1), ('期末', 2))
+
+
+def exam_chronology_key(name: str, term: str, exam_date: str) -> tuple:
+    """Chronological position of one exam within its cohort: term, then date, then 期中/半期 before 期末.
+
+    Dates are often defaulted to the import day for whole batches, so the term outranks the date.
+    Exams without a recognisable term sort before termed ones (by date among themselves).
+    """
+    term = infer_term_from_name(name, term)
+    term_rank = TERM_OPTIONS.index(term) if term in TERM_OPTIONS else -1
+    kind_rank = next((rank for token, rank in _EXAM_KIND_RANK if token in str(name or '')), 0)
+    return (term_rank, str(exam_date or ''), kind_rank)
+
+
 def class_sort_key(cls: str) -> tuple:
     return (0, int(cls)) if cls.isdigit() else (1, cls)
 

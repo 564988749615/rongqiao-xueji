@@ -120,9 +120,14 @@ CSV 解码与 xlsx 打开。行为分裂：只有两条路径支持加密文件�
 **背景**：考试列表以 `rowid` 决胜，时间线/历次/班情以随机 UUID `id` 决胜，`history.py` 又自行排序一次。
 同日同秒保存的考试（批量导入很常见）在不同页面顺序不一致，且每次启动可能不同——班情“上一场”对比随之漂移。
 
-**决策**：`store._OLDEST_FIRST` / `_NEWEST_FIRST`（日期 → 保存时间 → 保存顺序 `rowid`）是唯一顺序；`history` 保持传入顺序。
+**决策**：`store.chronological`（键 `workbook.exam_chronology_key`）是唯一顺序：学期 → 日期 → 期中/半期先于期末 →
+保存顺序；`history` 与前端保持传入顺序，不再自行排序。考试列表按届别分组，组内新到旧，届别按最近考试日期排列。
 
-**防回归**：`ExamOrderTests`；排序 SQL 只在 store.py（`LayeringRules.test_sql_only_in_store`）。
+**修订（2026-11-29，ADR-025）**：原定义“日期 → 保存时间 → rowid”在真实库上排错——多考总表批量导入时，工作表名里没有日期，
+所有考试都被填成导入当天，并按工作表顺序保存。结果初2028届变成“初二上半期 → 初一下期末 → 初一下半期”，
+班情“较上次”、历次趋势、连续下滑全部基于错误的顺序。学期是用户确认过的字段，比默认日期可靠，因此排在日期之前。
+
+**防回归**：`ExamOrderTests`（含同日批量导入、多届别分组）；排序 SQL 只在 store.py（`LayeringRules.test_sql_only_in_store`）。
 
 ## ADR-010 版本号单一来源（已采纳）
 

@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
+from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import openpyxl
@@ -458,6 +459,31 @@ class ExamOrderTests(LiveServerTestCase):
         self.assertEqual([x['id'] for x in self.call('/api/trends?grade=%E5%88%9D%E4%B8%80')['exams']], ids)
         history = self.call('/api/history', dict(grade='初一', exam_ids=ids[::-1]))
         self.assertEqual([x['id'] for x in history['exams']], ids)
+
+    def _save(self, name, grade, date, term=''):
+        csv = '班级,学号,姓名,语文\n01,001,甲,90\n01,002,乙,80\n'
+        ds = self.call('/api/import', dict(filename='a.csv', content=base64.b64encode(csv.encode()).decode(),
+                                           metadata=dict(name=name, grade=grade, date=date)))
+        if term:
+            ds['term'] = term  # the import form sets the term on the dataset before saving
+        return self.call('/api/exams', dict(dataset=ds))['id']
+
+    def test_term_and_exam_kind_order_same_day_batch_imports(self):
+        # Real-world case: a multi-sheet workbook without dates stamps every sheet with the import day,
+        # saved in sheet order (newest sheet first). Term, then 半期 before 期末, must decide the order.
+        ids = {name: self._save(name, '初2028届', '2026-11-24') for name in ('初二上半期', '初一下期末', '初一下半期')}
+        expected = [ids['初一下半期'], ids['初一下期末'], ids['初二上半期']]
+        self.assertEqual([x['id'] for x in self.call('/api/trends?grade=' + quote('初2028届'))['exams']], expected)
+        self.assertEqual([x['id'] for x in self.call('/api/exams')['exams']], expected[::-1])
+        history = self.call('/api/history', dict(grade='初2028届'))
+        self.assertEqual([x['id'] for x in history['exams']], expected)
+
+    def test_exam_list_groups_each_cohort_chronologically(self):
+        a1 = self._save('初一上半期', '初2029届', '2026-11-10')
+        b1 = self._save('初三上半期', '初2027届', '2026-11-05')
+        b2 = self._save('定时练习三', '初2027届', '2026-11-20', term='初三上')
+        # Most recently active cohort first; inside it newest first.
+        self.assertEqual([x['id'] for x in self.call('/api/exams')['exams']], [b2, b1, a1])
 
 
 class HostCheckTests(LiveServerTestCase):

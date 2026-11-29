@@ -1111,11 +1111,7 @@
   function growthDetail(id) {
     const student = (S.history?.students || []).find(item => item.id === id);
     if (!student) return;
-    const ordered = (student.history || [])
-      .slice()
-      .sort(
-        (a, b) => String(a.date).localeCompare(String(b.date)) || String(a.exam_id).localeCompare(String(b.exam_id))
-      );
+    const ordered = student.history || []; // server order is the canonical chronology (store.chronological)
     const subjects = [...new Set(ordered.flatMap(item => Object.keys(item.scores || {})))];
     const first = ordered[0],
       last = ordered[ordered.length - 1],
