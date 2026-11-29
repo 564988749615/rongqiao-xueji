@@ -810,9 +810,14 @@ def build_class_brief(
     compare_info = None
     compare_by_id = {}
     compare_common_subs: list[str] = []
+    compare_high_ids: set = set()
+    compare_main_ids: set = set()
     if chosen_compare_tuple is not None:
         c_info, c_analysis, _ = chosen_compare_tuple
         compare_info = {"id": c_info["id"], "name": c_info["name"], "date": c_info["date"]}
+        c_ev_high, c_ev_main, _ = evals_by_exam[c_info["id"]]
+        compare_high_ids = c_ev_high["elite_ids"]
+        compare_main_ids = c_ev_main["elite_ids"]
         compare_by_id = {
             s["id"]: s
             for s in c_analysis["students"]
@@ -875,8 +880,12 @@ def build_class_brief(
             for w in (cs.get("weak") or [])[:weak_display_limit]
         ]
 
+        prev_tier = None
+        if ps:
+            prev_tier = "high" if sid in compare_high_ids else ("main" if sid in compare_main_ids else "below")
         biggest_drop_sub = None
         biggest_gain_sub = None
+        drop_subs: list[dict] = []
         sub_mover_text = "—"
         if ps and compare_common_subs:
             drops = []
@@ -894,6 +903,7 @@ def build_class_brief(
             if drops:
                 drops.sort(reverse=True)
                 biggest_drop_sub = {"subject": drops[0][1], "delta": drops[0][0]}
+                drop_subs = [{"subject": sub, "delta": d} for d, sub in drops[:2]]
             if gains:
                 gains.sort(reverse=True)
                 biggest_gain_sub = {"subject": gains[0][1], "delta": gains[0][0]}
@@ -922,6 +932,9 @@ def build_class_brief(
             "tier_label": tier_label,
             "prev_total": prev_total,
             "prev_rank": prev_rank,
+            "prev_tier": prev_tier,
+            "level": (cs.get("levels") or {}).get("总分"),
+            "prev_level": (ps.get("levels") or {}).get("总分") if ps else None,
             "total_delta": total_delta,
             "rank_gain": rank_gain,
             "is_big_gain": is_big_gain,
@@ -930,6 +943,7 @@ def build_class_brief(
             "prev_weak": prev_weak_names,
             "biggest_drop_sub": biggest_drop_sub,
             "biggest_gain_sub": biggest_gain_sub,
+            "drop_subs": drop_subs,
             "sub_mover_text": sub_mover_text,
             "in_borderline_high": sid in bh_ids,
             "in_borderline_main": sid in bm_ids,
@@ -1051,6 +1065,9 @@ def build_class_brief(
             else:
                 grp_steady.append(s["name"])
 
+        prev_sub_cnts = Counter(
+            (s.get("levels") or {}).get(sub) for s in prev_cls_active if (s.get("levels") or {}).get(sub)
+        )
         sub_a_rate = _pct(sum(sub_cnts.get(t, 0) for t in a_set), valid_sub_n)
         sub_good_rate = _pct(sum(sub_cnts.get(t, 0) for t in good_set), valid_sub_n)
         sub_c_rate = _pct(sum(sub_cnts.get(t, 0) for t in c_set), valid_sub_n)
@@ -1058,6 +1075,7 @@ def build_class_brief(
             "subject": sub,
             "teacher": curr_teachers_map.get(cls, {}).get("subjects", {}).get(sub, ""),
             "counts": {lbl: sub_cnts.get(lbl, 0) for lbl in tiers},
+            "prev_counts": {lbl: prev_sub_cnts.get(lbl, 0) for lbl in tiers} if prev_sub_cnts else None,
             "a_rate": sub_a_rate,
             "good_rate": sub_good_rate,
             "c_rate": sub_c_rate,
