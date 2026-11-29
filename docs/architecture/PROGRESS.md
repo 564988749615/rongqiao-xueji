@@ -66,7 +66,10 @@ tests/check.sh --ui            # 另加 5 套浏览器验收（需本机 Chrome 
 - **P-1 前端设计方向未定，冻结大规模前端结构整理。** 仓库存在 12 个 `design-*` 并行工作树（8 个已有提交），
   均大幅改写 `web/leader.js`、`leader-brief.js`、`*.css`、`*.html`。`leader.js` 的 54 行超长单行重排、
   CSS 变量收敛、页面模块拆分等会与这些分支全面冲突，待选定设计方向后再做。本分支对 `web/` 的改动仅限
-  批次 4 的格式化绑定（每个文件顶部 1–3 行），合并时冲突面很小。
+  批次 4/8 的单行绑定与替换，合并时冲突面很小。设计定稿后的前端任务（已清点，可直接开工）：
+  1) 打印窗口外壳 5 份平行实现（`common.printTables`、`leader-brief.openPrintWindow`、`leader-cards`、`leader-levels`、
+     `leader-print-studio` 各自 `window.open` + 内联 `@page`/A4 样式）→ 收敛为 `Z.openPrintWindow(title, pagesHTML, {landscape})`；
+  2) `leader.js` 54 行超长单行重排为可读函数；3) 页面内联色值收敛到 `common.css` 变量；4) P-3 成长卡单一渲染。
 - **P-3 学生成长卡双渲染。** 卡片数据由 `distribution.build_student_cards` 单一计算，但浏览器打印版（`leader-cards.js`）与 ZIP 单文件版（`distribution._render_standalone_student_card_html`）各自渲染同一卡片设计。合并需选定一种版式为准，属设计决策；与 P-1 一并处理。
 - **P-4 `build_class_brief` 1100 行单函数。** 接口简单、各分节顺序依赖共享局部变量，按 Ousterhout 的深模块观点暂不强拆；真实问题是 `all_classes` 时每班重复评估全年级比例（班数 × 考试数 × 3 次）。建议引入年级级上下文一次计算后复用——这是性能与结构的联合改造，待有性能诉求时实施。**已实测关闭**：22 班 × 6 场考试全班级班情 0.84 秒，本机场景无需改造。
 - **P-2 S3“未配置”提示统一为“请先保存连接配置”**（原快照列表接口为“请先填写连接信息”）。如需保留两种文案请告知。
