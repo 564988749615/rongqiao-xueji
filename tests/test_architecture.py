@@ -220,6 +220,12 @@ class FrontendRules(unittest.TestCase):
         unused = [name for name in self._tokens() if f'var({name}' not in sources]
         self.assertEqual(unused, [], 'Delete unused tokens instead of keeping aliases.')
 
+    def test_student_card_markup_has_one_renderer(self):
+        # ADR-022: the card is rendered only by web/leader-cards.js (print preview and parents' offline files).
+        found = [p.name for p in list(ROOT.glob('*.py')) + list((ROOT / 'web').glob('*.js'))
+                 if p.name != 'leader-cards.js' and 'class="student-card' in p.read_text(encoding='utf-8')]
+        self.assertEqual(found, [])
+
     def test_print_windows_opened_only_by_common(self):
         found = [p.name for p in (ROOT / 'web').glob('*.js') if p.name != 'common.js' and 'window.open(' in p.read_text(encoding='utf-8')]
         self.assertEqual(found, [], 'Use Z.openPrintDocument(html, features).')

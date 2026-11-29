@@ -147,6 +147,20 @@ const exam2 = [
         );
       }
     }
+    // Parents' card package is zipped in the browser (ADR-022).
+    await page.goto(`${base}/leader.html?exam=${encodeURIComponent(ids[1])}&view=brief`);
+    await page.locator('details.print-menu > summary').first().click();
+    await page.locator('[data-action="open-student-cards"]').first().click();
+    const [zipDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('[data-action="download-student-cards-zip"]').click(),
+    ]);
+    const zipBytes = require('node:fs').readFileSync(await zipDownload.path());
+    assert.match(zipDownload.suggestedFilename(), /家长版个人诊断卡\(一人一档\)\.zip$/);
+    assert.equal(zipBytes.subarray(0, 2).toString(), 'PK');
+    assert.equal(zipBytes.readUInt16LE(zipBytes.length - 12), 3, 'readme + 2 students of class 01');
+    console.log('PASS parents card ZIP generated in browser');
+    await page.locator('[data-action="close-drawer"]').first().click();
     // 口径参数表 export → import round trip through Z.downloadRulesFile / Z.readRulesFile.
     await page.goto(`${base}/leader.html?exam=${encodeURIComponent(ids[1])}&view=compare`);
     await page.locator('[data-action="rules"]').first().click();

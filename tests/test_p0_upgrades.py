@@ -1,10 +1,10 @@
 """Tests for P0 upgrades: distribution shape classification & standalone parent HTML ZIP."""
 from __future__ import annotations
 
-import io
 import json
+import subprocess
+from pathlib import Path
 import unittest
-import zipfile
 
 import class_brief
 from tests.support import LiveServerTestCase
@@ -80,7 +80,7 @@ class DistributionShapeTests(unittest.TestCase):
 
 
 class P0ApiIntegrationTests(LiveServerTestCase):
-    def test_brief_includes_distribution_shape_and_student_cards_zip_is_isolated(self):
+    def test_brief_includes_distribution_shape_and_parent_cards_are_isolated(self):
         # Build 2 classes: 01班 has mid-upper body + steep low tail (tail_heavy); 02班 holds top slots
         rows = []
         c1_scores = [
@@ -130,29 +130,45 @@ class P0ApiIntegrationTests(LiveServerTestCase):
         self.assertEqual(cards_res['meta']['edit_count'], 0)
         self.assertIsNotNone(cards_res['cards'][0]['subjects'][0]['class_mean'])
 
-        # 3. Verify GET /api/exams/<id>/student-cards.zip (hide_score=1)
-        status, zip_bytes, headers = self.request(
-            f'/api/exams/{exam_id}/student-cards.zip?class=01&hide_rank=1&hide_score=1'
-        )
-        self.assertEqual(status, 200)
-        self.assertIn('application/zip', headers.get('Content-Type', ''))
-        with zipfile.ZipFile(io.BytesIO(zip_bytes), 'r') as zf:
-            names = zf.namelist()
-            self.assertIn('使用说明.txt', names)
-            html_files = [n for n in names if n.endswith('.html')]
-            self.assertEqual(len(html_files), 10)
-            target_file = next(n for n in html_files if '张一' in n)
-            content = zf.read(target_file).decode('utf-8')
-            self.assertIn('张一', content)
-            self.assertIn('数据版本 v1', content)
-            self.assertIn('仅等级与相对强弱', content)
-            self.assertIn('<svg class="sc-radar"', content)
-            # Zero other-student exposure!
-            self.assertNotIn('李二', content)
-            self.assertNotIn('陈一', content)
-            # Raw score hidden in hide_score=1 mode
-            self.assertNotIn('354.0', content)
+        # 3. Parents' package is built in the browser from this payload (ADR-022): one isolated file per student.
+        self.assertEqual(sorted(c['surname_order'] for c in cards_res['cards']), list(range(10)))
+        files = _browser_zip_files(cards_res, class_name='01', hide_rank=True, hide_score=True)
+        self.assertEqual(files[0]['path'], '使用说明.txt')
+        html_files = [f for f in files if f['path'].endswith('.html')]
+        self.assertEqual(len(html_files), 10)
+        self.assertTrue(all(f['path'].startswith('01班/01班_') for f in html_files))
+        content = next(f['content'] for f in html_files if '张一' in f['path'])
+        self.assertIn('张一', content)
+        self.assertIn('数据版本 v1', content)
+        self.assertIn('仅等级与相对强弱', content)
+        self.assertIn('<svg class="sc-radar"', content)
+        # Zero other-student exposure!
+        self.assertNotIn('李二', content)
+        self.assertNotIn('陈一', content)
+        # Raw score hidden in hide_score mode
+        self.assertNotIn('354', content)
 
+
+_ZIP_FILES_SCRIPT = r'''
+const fs = require('fs');
+global.window = {}; global.document = {};
+global.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+for (const f of ['common.js', 'leader-cards.js']) {
+  new Function(fs.readFileSync(process.argv[1] + '/web/' + f, 'utf8'))();
+  global.Z = window.Z;
+}
+const [payload, opts] = JSON.parse(fs.readFileSync(0, 'utf8'));
+process.stdout.write(JSON.stringify(window.LeaderCards.studentCardsZipFiles(payload, opts).files));
+'''
+
+
+def _browser_zip_files(payload, **opts):
+    """Run the browser's ZIP file builder (web/leader-cards.js) on a card payload."""
+    root = Path(__file__).resolve().parents[1]
+    js_opts = {'className': opts['class_name'], 'hideRank': opts['hide_rank'], 'hideScore': opts['hide_score']}
+    out = subprocess.run(['node', '-e', _ZIP_FILES_SCRIPT, str(root)], input=json.dumps([payload, js_opts], ensure_ascii=False),
+                         capture_output=True, text=True, check=True).stdout
+    return json.loads(out)
 
 if __name__ == '__main__':
     unittest.main()

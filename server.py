@@ -30,7 +30,6 @@ from distribution import (
     build_class_abc_zip,
     build_class_packages_zip,
     build_student_cards,
-    build_student_cards_zip,
 )
 from item_analysis import analyze_item_scores, parse_item_scores_file
 from engine import (
@@ -345,18 +344,6 @@ def get_class_abc(req, exam_id, ext):
         return FileResponse(content, ZIP_MIME, filename)
     filename, content = build_class_abc_workbook(analysis, mode=mode, class_name=req.arg('class'), teachers_map=tmap)
     return FileResponse(content, XLSX_MIME, filename)
-
-
-@route('GET', r'/api/exams/([^/]+)/student-cards\.zip')
-def get_student_cards_zip(req, exam_id):
-    grade = store.exam_summary(store.get_exam(exam_id))['grade']
-    filename, zip_bytes = build_student_cards_zip(
-        grade_exam_bundle(grade), exam_id,
-        class_name=req.arg('class'),
-        hide_rank=req.arg('hide_rank', '1') not in ('0', 'false', 'False'),
-        hide_score=req.arg('hide_score', '0') in ('1', 'true', 'True'),
-    )
-    return FileResponse(zip_bytes, ZIP_MIME, filename)
 
 
 @route('GET', r'/api/exams/([^/]+)/scores/edits')

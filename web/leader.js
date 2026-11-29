@@ -1965,26 +1965,25 @@
     closeDrawer();
     window.LeaderCards.printStudentCards(res, { layout, hideRank, hideScore });
   }
-  function downloadStudentCardsZip() {
+  // Parents' package: one offline HTML card per student, rendered by LeaderCards and zipped in the browser (ADR-022).
+  async function downloadStudentCardsZip() {
     if (!S.examId) return;
     const form = $('student-cards-form');
     const cls = String(form?.querySelector('[name="class_name"]')?.value || '');
     const hideRank = form ? !!form.querySelector('[name="hide_rank"]')?.checked : true;
     const hideScore = form ? !!form.querySelector('[name="hide_score"]')?.checked : false;
-    const qs = new URLSearchParams();
-    if (cls) qs.set('class', cls);
-    qs.set('hide_rank', hideRank ? '1' : '0');
-    qs.set('hide_score', hideScore ? '1' : '0');
+    Z.notice(`正在生成${cls ? cls + '班' : '全年级'}家长版个人诊断卡（一人一档 HTML ZIP）…`);
+    const payload = await Z.api('/api/student-cards', { exam_id: S.examId, class: cls });
+    const { filename, files } = window.LeaderCards.studentCardsZipFiles(payload, {
+      className: cls,
+      hideRank,
+      hideScore,
+    });
     markExported();
-    const url = `/api/exams/${encodeURIComponent(S.examId)}/student-cards.zip?${qs.toString()}`;
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = '';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    Z.notice(`正在下载${cls ? cls + '班' : '全年级'}家长版个人诊断卡（一人一档 HTML ZIP）…`);
+    Z.downloadBlob(Z.zipBlob(files), filename);
+    Z.notice(`已生成 ${files.length - 1} 份家长版个人诊断卡（一人一档 HTML ZIP）。`);
   }
+
   function openBriefPromptDrawer() {
     if (!S.brief || !window.LeaderPrompts) return;
     const m = S.brief.meta;

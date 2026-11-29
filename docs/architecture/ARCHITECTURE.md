@@ -49,7 +49,7 @@ HTTP 适配层   server.py        路由表 @route、请求解码 read_upload、
 | 新表或新查询 | `store.py`（建表/迁移写在 `init_db`） |
 | 新导入格式 | 读取用 `tabular.read_rows`，解析写在 `workbook.py` 或领域模块 |
 | 新统计指标 | `engine.py`（单场）或 `history.py`（跨场） |
-| 新打印/导出物 | `distribution.py`（班级包/卡片）或 `exporter.py`（通用工作簿） |
+| 新打印/导出物 | `distribution.py`（班级包、等级表）、`exporter.py`（通用工作簿）或浏览器端模块（打印与卡片） |
 
 ## 权威来源（Single Source of Truth）
 
@@ -67,6 +67,7 @@ HTTP 适配层   server.py        路由表 @route、请求解码 read_upload、
 | 成绩更正与数据版本号 | `score_edits.py` + `store.refresh_edit_count` | |
 | 学期推断 | `workbook.infer_term_from_name` | 前端 `leader.js` 镜像由契约测试钉住（ADR-005） |
 | 前端格式化与请求 | `web/common.js`（`window.Z`） | |
+| 学生成长卡版式（打印与家长离线文件） | `web/leader-cards.js` | ADR-022 |
 | 口径参数表文件格式 `rongqiao-rules` v1 | `Z.downloadRulesFile` / `Z.readRulesFile` | 用户可下载的文件，需保持兼容 |
 | 设计变量 | `web/common.css` | 见 DESIGN.md |
 

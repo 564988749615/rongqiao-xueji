@@ -270,6 +270,74 @@
     book: '<path d="M3 4c4-1 6-1 9 1 3-2 5-2 9-1v16c-4-1-6-1-9 1-3-2-5-2-9-1Zm9 1v16"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-11v1"/>',
   };
+  // Minimal ZIP writer (stored, no compression) for files generated in the browser, e.g. the parents'
+  // one-file-per-student card package. Names are UTF-8 (general-purpose flag bit 11).
+  const CRC_TABLE = (() => {
+    const table = new Uint32Array(256);
+    for (let n = 0; n < 256; n += 1) {
+      let c = n;
+      for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      table[n] = c >>> 0;
+    }
+    return table;
+  })();
+  function crc32(bytes) {
+    let c = 0xffffffff;
+    for (let i = 0; i < bytes.length; i += 1) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  }
+  function zipBlob(files, date = new Date()) {
+    const enc = new TextEncoder();
+    const dosTime = (date.getHours() << 11) | (date.getMinutes() << 5) | (date.getSeconds() >> 1);
+    const dosDate = ((date.getFullYear() - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate();
+    const chunks = [];
+    const central = [];
+    let offset = 0;
+    const header = (size, fields) => {
+      const buf = new DataView(new ArrayBuffer(size));
+      fields.forEach(([pos, value, bytes]) =>
+        bytes === 4 ? buf.setUint32(pos, value, true) : buf.setUint16(pos, value, true)
+      );
+      return new Uint8Array(buf.buffer);
+    };
+    for (const file of files) {
+      const name = enc.encode(file.path);
+      const data = typeof file.content === 'string' ? enc.encode(file.content) : file.content;
+      const crc = crc32(data);
+      const common = [
+        [6, 0x0800, 2],
+        [8, 0, 2],
+        [10, dosTime, 2],
+        [12, dosDate, 2],
+        [14, crc, 4],
+        [18, data.length, 4],
+        [22, data.length, 4],
+        [26, name.length, 2],
+      ];
+      const local = header(30, [[0, 0x04034b50, 4], [4, 20, 2], ...common]);
+      chunks.push(local, name, data);
+      central.push(
+        header(46, [
+          [0, 0x02014b50, 4],
+          [4, 20, 2],
+          [6, 20, 2],
+          ...common.map(([pos, v, b]) => [pos + 2, v, b]),
+          [42, offset, 4],
+        ]),
+        name
+      );
+      offset += local.length + name.length + data.length;
+    }
+    const centralSize = central.reduce((n, part) => n + part.length, 0);
+    const end = header(22, [
+      [0, 0x06054b50, 4],
+      [8, files.length, 2],
+      [10, files.length, 2],
+      [12, centralSize, 4],
+      [16, offset, 4],
+    ]);
+    return new Blob([...chunks, ...central, end], { type: 'application/zip' });
+  }
   // 口径参数表 file format (format 'rongqiao-rules', version 1); shared by quick and leader pages.
   const RULES_FILE_FORMAT = 'rongqiao-rules';
   function downloadRulesFile(rules) {
@@ -398,6 +466,7 @@
     getFullMarkTemplate,
     setFullMarkTemplate,
     openPrintDocument,
+    zipBlob,
     downloadRulesFile,
     readRulesFile,
     bindShutdown,

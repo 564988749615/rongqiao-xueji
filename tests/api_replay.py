@@ -146,7 +146,7 @@ def run_scenario(repo: Path, port: int) -> str:
         for t in ('scores', 'teachers', 'score-edits', 'item-scores', 'pe-scores'):
             call(f'/api/templates/{t}.xlsx', raw=True)
         call(f"/api/exams/{b['id']}/class-packages.zip", raw=True); call(f"/api/exams/{b['id']}/class-abc.xlsx?class=01", raw=True)
-        call(f"/api/exams/{b['id']}/class-abc.zip", raw=True); call(f"/api/exams/{b['id']}/student-cards.zip", raw=True)
+        call(f"/api/exams/{b['id']}/class-abc.zip", raw=True)
         an = call('/api/analyze', dict(exam_id=b['id']))
         call('/api/export/xlsx', dict(analysis=an), raw=True)
         tw = openpyxl.Workbook(); ws = tw.active; ws.title = '教师基本信息'; ws.append(['考试名称', '班级', '班主任', '语文']); ws.append(['初二上 期末', '01', '王', '赵']); ws.append(['不存在的考试', '02', '钱', '孙'])

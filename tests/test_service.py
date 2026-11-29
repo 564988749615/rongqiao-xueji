@@ -496,7 +496,6 @@ class AnalysisCacheIsolationTests(LiveServerTestCase):
         self.call('/api/students/search?q=%E5%AD%A6%E7%94%9F')
         self.call('/api/students/profile?grade=%E5%88%9D%E4%BA%8C&student_id=student:S10')
         self.request(f'/api/exams/{ids[1]}/class-packages.zip')
-        self.request(f'/api/exams/{ids[1]}/student-cards.zip')
         self.request(f'/api/exams/{ids[1]}/class-abc.zip')
         self.assertIs(server.exam_analysis(row, include_tables=False), cached)
         self.assertEqual(cached, snapshot)

@@ -247,3 +247,18 @@ API 回放与改前逐字一致。
 **后果**：保存模板后新考试会自动套用这套满分（提示文案已说明）；换电脑、恢复备份后模板仍在。
 
 **防回归**：`tests/full-marks-ui-check.cjs`（迁移、保留其他默认值、跨页面可见）。
+
+## ADR-022 学生成长卡只有一个渲染器（已采纳，用户确认，原 P-3）
+
+**背景**：同一张卡有两套渲染：浏览器打印版（`leader-cards.js`）与服务端 ZIP 离线版（`distribution._render_standalone_student_card_html`
+及两份 SVG 绘图函数，约 290 行），版式与细节各自演化。
+
+**决策**（用户确认以浏览器打印版为准）：`leader-cards.js` 是唯一渲染器。家长版“一人一档”ZIP 改由浏览器生成：
+`LeaderCards.studentCardsZipFiles`（说明文件 + `<班>班/<班>班_<姓名>_个人学业诊断卡.html`，同名自动编号）+ `Z.zipBlob`（存储式 ZIP，UTF-8 文件名）。
+文件顺序仍由服务端规则决定（`cards[].surname_order`，含多音姓氏校正，`surname_sort_key` 唯一来源）。
+删除服务端渲染器、SVG 绘图函数、`build_student_cards_zip` 与 `GET /api/exams/<id>/student-cards.zip`。
+
+**后果**：家长收到的单文件与打印版同一版式（一页一生完整卡）；打印预览输出与改前逐字节一致（8 种版式/脱敏组合）。
+
+**防回归**：`FrontendRules.test_student_card_markup_has_one_renderer`；`tests/test_browser_zip.py`（Python `zipfile` 读回、CRC 校验）；
+`test_p0_upgrades`（每个文件只含本人数据、隐藏分数模式无分数）；`leader-smoke-check`（真实浏览器下载 ZIP）。

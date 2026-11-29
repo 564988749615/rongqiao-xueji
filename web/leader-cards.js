@@ -190,25 +190,10 @@
     </article>`;
   }
 
-  function printStudentCards(payload, { layout = 'two-up', hideRank = true, hideScore = false } = {}) {
-    const cards = payload?.cards || [];
-    const meta = payload?.meta || {};
-    if (!cards.length) {
-      Z.notice('没有可打印的学生诊断卡。', true);
-      return;
-    }
-    const compact = layout === 'two-up';
-    const pages = [];
-    const perPage = compact ? 2 : 1;
-    for (let i = 0; i < cards.length; i += perPage) {
-      const slice = cards.slice(i, i + perPage);
-      pages.push(
-        `<section class="a4-sheet ${compact ? 'sheet-two' : 'sheet-one'}">${slice.map(c => singleCardHTML(c, meta, { hideRank, hideScore, compact })).join(compact && slice.length === 2 ? '<div class="cut-line"><span>沿此虚线裁切</span></div>' : '')}</section>`
-      );
-    }
-
-    const doc = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
-<title>${e(meta.grade)} ${e(meta.class ? meta.class + '班' : '')} · 学生个人学业诊断卡（${e(meta.exam_name)}）</title>
+  // Shared document shell for every card output: the print preview and each parent's offline file (ADR-022).
+  function cardsDocument({ title, barText, pagesHTML }) {
+    return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<title>${e(title)}</title>
 <style>
   @page { size: A4 portrait; margin: 9mm 10mm; }
   * { box-sizing: border-box; }
@@ -282,16 +267,86 @@
 </head>
 <body>
   <div class="print-bar">
-    <span>学生个人学业诊断卡 · 共 ${cards.length} 份（${compact ? 'A4 一页两生' : 'A4 一页一生'} · ${hideRank ? '已隐藏具体名次' : '含年级参考位次'}）</span>
+    <span>${e(barText)}</span>
     <div class="print-bar-actions">
       <label class="bw-toggle"><input type="checkbox" onchange="document.body.classList.toggle('bw-preview',this.checked)">黑白打印预览</label>
       <button type="button" onclick="window.print()">打印 / 另存为 PDF</button>
     </div>
   </div>
-  <div class="print-canvas">${pages.join('')}</div>
+  <div class="print-canvas">${pagesHTML}</div>
 </body></html>`;
+  }
 
+  function printStudentCards(payload, { layout = 'two-up', hideRank = true, hideScore = false } = {}) {
+    const cards = payload?.cards || [];
+    const meta = payload?.meta || {};
+    if (!cards.length) {
+      Z.notice('没有可打印的学生诊断卡。', true);
+      return;
+    }
+    const compact = layout === 'two-up';
+    const pages = [];
+    const perPage = compact ? 2 : 1;
+    for (let i = 0; i < cards.length; i += perPage) {
+      const slice = cards.slice(i, i + perPage);
+      pages.push(
+        `<section class="a4-sheet ${compact ? 'sheet-two' : 'sheet-one'}">${slice.map(c => singleCardHTML(c, meta, { hideRank, hideScore, compact })).join(compact && slice.length === 2 ? '<div class="cut-line"><span>沿此虚线裁切</span></div>' : '')}</section>`
+      );
+    }
+    const doc = cardsDocument({
+      title: `${meta.grade} ${meta.class ? meta.class + '班' : ''} · 学生个人学业诊断卡（${meta.exam_name}）`,
+      barText: `学生个人学业诊断卡 · 共 ${cards.length} 份（${compact ? 'A4 一页两生' : 'A4 一页一生'} · ${hideRank ? '已隐藏具体名次' : '含年级参考位次'}）`,
+      pagesHTML: pages.join(''),
+    });
     Z.openPrintDocument(doc, 'width=960,height=860');
+  }
+
+  // One offline HTML file per student (A4 one-up card), for the parents' ZIP. Contains only that student's data.
+  function standaloneCardHTML(card, meta, { hideRank = true, hideScore = false } = {}) {
+    return cardsDocument({
+      title: `${card.name} · 个人学业诊断卡（${meta.exam_name}）`,
+      barText: `${card.class}班 ${card.name} · 个人学业诊断卡（仅含本人数据）`,
+      pagesHTML: `<section class="a4-sheet sheet-one">${singleCardHTML(card, meta, { hideRank, hideScore, compact: false })}</section>`,
+    });
+  }
+
+  // Files of the parents' ZIP: a readme plus <class>班/<class>班_<name>_个人学业诊断卡.html in surname order.
+  function studentCardsZipFiles(payload, { className = '', hideRank = true, hideScore = false } = {}) {
+    const meta = payload?.meta || {};
+    const cards = [...(payload?.cards || [])].sort((a, b) => (a.surname_order ?? 0) - (b.surname_order ?? 0));
+    const modeDesc = hideScore
+      ? '纯等级与相对强弱（隐藏分数与名次）'
+      : hideRank
+        ? '隐藏具体名次（含得分、等级与百分位）'
+        : '含年级参考位次';
+    const readme = [
+      '融侨学迹 · 学生个人学业诊断卡（一人一档独立 HTML 包）',
+      `考试：${meta.grade || ''} · ${meta.exam_name || ''}（${meta.exam_date || ''}）`,
+      `范围：${className ? className + '班' : '全年级'} · 共 ${cards.length} 名学生`,
+      `脱敏模式：${modeDesc}`,
+      Z.versionLabel(meta),
+      '',
+      '使用说明：',
+      '1. 每位学生对应一份独立 HTML 文件，不含其他任何同学的数据，可直接点对点微信发给家长或在电脑/手机浏览器打开。',
+      '2. 所有图表均已内嵌为矢量 SVG，完全离线可看、支持直接打印或存为 A4 PDF。',
+      '',
+    ].join('\n');
+    const files = [{ path: '使用说明.txt', content: readme }];
+    const used = new Set();
+    const safe = text =>
+      String(text || '')
+        .replace(/[\\/:*?"<>|]/g, '_')
+        .replace(/^_+|_+$/g, '');
+    for (const card of cards) {
+      const cls = String(card.class || '未分班');
+      const name = safe(card.name) || '学生';
+      let path = `${cls}班/${cls}班_${name}_个人学业诊断卡.html`;
+      for (let i = 2; used.has(path); i += 1) path = `${cls}班/${cls}班_${name}_${i}_个人学业诊断卡.html`;
+      used.add(path);
+      files.push({ path, content: standaloneCardHTML(card, meta, { hideRank, hideScore }) });
+    }
+    const prefix = safe(`${meta.grade || ''}_${meta.exam_name || ''}`) || '成绩';
+    return { filename: `${prefix}_${className ? className + '班' : '全年级'}_家长版个人诊断卡(一人一档).zip`, files };
   }
 
   function cardsDrawerHTML(analysis, defaultClass = '') {
@@ -337,6 +392,8 @@
   }
 
   window.LeaderCards = {
+    standaloneCardHTML,
+    studentCardsZipFiles,
     radarSVG,
     historySparkSVG,
     printStudentCards,
