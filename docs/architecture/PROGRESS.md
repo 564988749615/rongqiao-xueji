@@ -5,19 +5,14 @@
 ## 验证方式
 
 ```bash
-python3 -m unittest discover -s tests          # 单元 + 服务集成 + 架构约束
-uvx ruff check --select F *.py tests/*.py      # 未使用导入/未定义名
-# 浏览器验收（隔离数据目录，端口 8880）
-ZHIXU_DATA_DIR=/tmp/zx python3 server.py --port 8880 --no-open &
-node tests/quick-ui-check.cjs http://127.0.0.1:8880 /tmp/ev 样例/原始数据.xlsx
-ZHIXU_TEST_URL=http://127.0.0.1:8880 node tests/score-edit-ui-check.cjs
-ZHIXU_TEST_URL=http://127.0.0.1:8880 node tests/leader-smoke-check.cjs   # 每个脚本前换一个空数据目录
-node tests/common-format-check.cjs
+tests/check.sh                 # 单测 + 服务集成 + 架构约束 + ruff + JS 语法 + 格式化契约
+tests/check.sh --replay        # 另加 API 差分回放（与 HEAD 比较，tests/api_replay.py --base <ref> 可换基线）
+tests/check.sh --ui            # 另加 5 套浏览器验收（需本机 Chrome + Playwright；自动使用临时数据目录）
 ```
 
-基线（治理开始时 HEAD `531665b`）：单测 60/60 通过；浏览器 `quick-ui-check`、`score-edit-ui-check`
-通过；`leader-ui-check`、`history-ui-check` 在 HEAD 上即失败（断言的是改版前的页面文案，见 T-14）。
-新增 `tests/leader-smoke-check.cjs`（在 HEAD 上通过）补足 leader 页各视图与班情模块的运行时覆盖。
+基线（治理开始时 HEAD `531665b`）：单测 60/60；浏览器 `quick`、`score-edit` 通过，`leader-ui-check`、
+`history-ui-check` 在 HEAD 上即失败（断言改版前文案、失败时进程挂起）——批次 5 已按当前界面修复，并新增
+`leader-smoke-check`。
 
 ## 熵清单（发现 → 状态）
 
@@ -36,7 +31,7 @@ node tests/common-format-check.cjs
 | E11 | 前端格式化函数重复：`signed` ×4、`pct`/`pctText` ×5、`option` ×5、`btn` ×3、`fix` ×2 | web/leader-*.js | ✅ 批次 4 |
 | E12 | 测试夹具重复：每个服务测试文件各自起服务器、切数据目录 | tests/*.py | 待办 T-9 |
 | E13 | 历史遗留未使用导入、重复字典键 | engine/s3_store/distribution/tests | ✅ 批次 2 |
-| E14 | 浏览器验收脚本腐化（2/4 在 HEAD 失败；quick 脚本默认端口写死） | tests/*.cjs | 待办 T-14 |
+| E14 | 浏览器验收脚本腐化（2/4 在 HEAD 失败；quick 脚本默认端口写死） | tests/*.cjs | ✅ 批次 5 |
 
 ## 任务池（按价值/风险排序）
 
@@ -50,14 +45,18 @@ node tests/common-format-check.cjs
 - [x] T-8 前端格式化工具归一到 `window.Z`
 - [ ] T-9 测试夹具共享 `tests/support.py`
 - [x] T-10 清理 lint 遗留（`ruff --select F` 归零；纳入检查脚本见 T-11）
-- [ ] T-11 一键检查脚本（单测 + 架构 + lint）
+- [x] T-11 一键检查脚本（单测 + 架构 + lint）
 - [ ] T-12 前端学期推断 `leader.js inferTerm/TERMS` 与 `workbook.infer_term_from_name` 双实现：加跨语言契约测试
-- [ ] T-13 API 差分回放脚本纳入仓库（tests/api_replay.py），作为重构回归基线
-- [ ] T-14 修复或下线腐化的浏览器验收脚本
+- [x] T-13 API 差分回放脚本纳入仓库（tests/api_replay.py），作为重构回归基线
+- [x] T-14 修复或下线腐化的浏览器验收脚本
 
 ## 待确认（需要产品决策，不阻塞其他任务）
 
-（暂无）
+- **P-1 前端设计方向未定，冻结大规模前端结构整理。** 仓库存在 12 个 `design-*` 并行工作树（8 个已有提交），
+  均大幅改写 `web/leader.js`、`leader-brief.js`、`*.css`、`*.html`。`leader.js` 的 54 行超长单行重排、
+  CSS 变量收敛、页面模块拆分等会与这些分支全面冲突，待选定设计方向后再做。本分支对 `web/` 的改动仅限
+  批次 4 的格式化绑定（每个文件顶部 1–3 行），合并时冲突面很小。
+- **P-2 S3“未配置”提示统一为“请先保存连接配置”**（原快照列表接口为“请先填写连接信息”）。如需保留两种文案请告知。
 
 ## 批次记录
 
@@ -91,3 +90,11 @@ node tests/common-format-check.cjs
 - `window.Z` 新增 `signed / pct / fixed / option / btn`；删除 7 个页面模块中的 15 份副本。
 - 新增 `FrontendRules` 架构约束、`common-format-check.cjs`（24 例）与 `leader-smoke-check.cjs`。
 - 验证：单测 78/78；浏览器 quick、score-edit、leader-smoke 通过。
+
+### 批次 5 · 验证工具链（T-11、T-13、T-14）
+- `tests/check.sh`：一条命令跑全部自动化守护；`--replay` 加 API 差分，`--ui` 加 5 套浏览器验收。
+- `tests/api_replay.py`：在临时 worktree 中运行基线 ref，与工作区回放同一 ~90 请求场景并逐字比较归一化响应。
+- 修复腐化脚本：`history-ui-check`、`leader-ui-check` 按当前界面更新选择器/文案（班级梯队对比、班情分节、
+  打印菜单、数值与单位分行），失败时进程正确退出；截图目录改为 `ZHIXU_EVIDENCE_DIR` 或系统临时目录
+  （原写到仓库上两级的 `.oil-ui/`）。两套脚本均先在 HEAD 上验证通过。
+- 验证：`tests/check.sh --replay --ui` 全部通过。

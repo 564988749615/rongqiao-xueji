@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const base = process.env.ZHIXU_TEST_URL || 'http://127.0.0.1:8880';
-const evidence = path.resolve(__dirname, '../../.oil-ui/dual-products/leader-history');
+const evidence = process.env.ZHIXU_EVIDENCE_DIR || path.join(require('node:os').tmpdir(), 'zhixu-evidence', 'leader-history');
 fs.mkdirSync(evidence, { recursive: true });
 
 async function main() {
@@ -60,7 +60,7 @@ async function main() {
   await firstRow.click();
   await page.locator('#drawer-title').filter({ hasText: '成长轨迹' }).waitFor();
   assert.equal(await page.locator('.growth-charts svg.mini-chart').count(), 2);
-  assert.match(await page.locator('#drawer-content').innerText(), /年级名次走势/);
+  assert.match(await page.locator('#drawer-content').innerText(), /年级百分位/);
   assert.match(await page.locator('#drawer-content').innerText(), /各学科分数变化/);
   assert.match(await page.locator('#drawer-content').innerText(), /02班/);
   await page.evaluate(() => Promise.allSettled(document.getAnimations().map(a => a.finished)));
@@ -74,14 +74,16 @@ async function main() {
 
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.locator('[data-view="brief"]').first().click();
-  await page.getByText('班情会谈话要点（领导可直接开口）').waitFor();
-  assert.match(await page.locator('#view-content').innerText(), /前20%尖优/);
-  assert.match(await page.locator('#view-content').innerText(), /前40%基本盘/);
+  await page.locator('[data-action="brief-section"][data-section="overview"]').waitFor();
+  assert.match(await page.locator('#view-content').innerText(), /前\s*20%/);
+  assert.match(await page.locator('#view-content').innerText(), /前\s*40%/);
+  await page.locator('[data-action="brief-section"][data-section="templates"]').click();
   await page.locator('[data-action="brief-tpl-tab"][data-tab="tpl1-teacher"]').click();
   assert.match(await page.locator('.tpl-preview-box').innerText(), /教师版/);
   await page.locator('[data-action="brief-tpl-tab"][data-tab="tpl2"]').click();
   assert.match(await page.locator('.tpl-preview-box').innerText(), /历次测试有效分达标数/);
   await page.screenshot({ path: path.join(evidence, 'class-brief-desktop.png'), fullPage: true });
+  await page.locator('details.print-menu > summary').first().click();
   const [printWin] = await Promise.all([
     page.waitForEvent('popup'),
     page.locator('[data-action="print-brief-card"]').click(),
@@ -102,4 +104,4 @@ async function main() {
   await browser.close();
 }
 
-main().catch(error => { console.error(error); process.exitCode = 1; });
+main().catch(error => { console.error(error); process.exit(1); });
