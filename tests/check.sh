@@ -44,7 +44,7 @@ if [[ " $* " == *" --replay "* ]]; then
 fi
 
 if [[ " $* " == *" --ui "* ]]; then
-  for t in quick-ui-check score-edit-ui-check leader-smoke-check leader-ui-check history-ui-check; do
+  for t in quick-ui-check score-edit-ui-check leader-smoke-check leader-ui-check history-ui-check full-marks-ui-check; do
     step "browser: $t"
     data=$(mktemp -d)
     ZHIXU_DATA_DIR="$data" python3 server.py --port 8880 --no-open >/dev/null 2>&1 &

@@ -380,13 +380,12 @@
       inputs.forEach(input => {
         if (input.value.trim() !== '') current[input.dataset.subject] = Number(input.value);
       });
-      try {
-        const saved = Z.setFullMarkTemplate(current);
-        renderFullMarkPresets();
-        Z.notice(`已保存 ${Object.keys(saved).length} 科常用满分模板到本机。`);
-      } catch (error) {
-        showError(error);
-      }
+      Z.setFullMarkTemplate(current)
+        .then(saved => {
+          renderFullMarkPresets();
+          Z.notice(`已将 ${Object.keys(saved).length} 科满分存为学校默认满分（随备份保存，新考试自动套用）。`);
+        })
+        .catch(showError);
       return;
     }
     const preset =
@@ -1134,6 +1133,13 @@
   if (!$('exam-date').value) $('exam-date').value = todayText;
   restoreSettings();
   loadServerDefaultRules();
+  Z.loadFullMarkTemplate()
+    .then(() => {
+      if ($('full-mark-options').querySelector('input')) renderFullMarkPresets();
+    })
+    .catch(() => {
+      /* 本机服务暂不可用时仅隐藏“套用已存模板” */
+    });
   bind();
   if (new URLSearchParams(location.search).get('load') === 'original') loadExample();
 })();

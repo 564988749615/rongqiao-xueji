@@ -290,7 +290,6 @@
     if (!rules || typeof rules !== 'object' || Array.isArray(rules)) throw new Error('参数表格式无效。');
     return rules;
   }
-  const FULL_MARK_KEY = 'rongqiao.fullmarks.template.v1';
   const fullMarkPresets = [
     {
       id: 'cq-mid',
@@ -299,24 +298,47 @@
     },
     { id: 'hundred', label: '全科百分制', all: 100 },
   ];
-  function getFullMarkTemplate() {
-    try {
-      const raw = JSON.parse(localStorage.getItem(FULL_MARK_KEY) || 'null');
-      return raw && typeof raw === 'object' && Object.keys(raw).length ? raw : null;
-    } catch (_) {
-      return null;
-    }
-  }
-  function setFullMarkTemplate(marks) {
+  // The school's full-mark template is the full_marks of the server-side default rules (one source,
+  // included in backups, applied to new exams). Loaded once per page; getFullMarkTemplate() reads the cache.
+  const LEGACY_FULL_MARK_KEY = 'rongqiao.fullmarks.template.v1'; // per-browser store before ADR-021, migrated once
+  let fullMarkTemplate = null;
+  function cleanMarks(marks) {
     const clean = {};
     Object.entries(marks || {}).forEach(([k, v]) => {
       const numVal = Number(v);
       if (k && Number.isFinite(numVal) && numVal > 0) clean[k] = numVal;
     });
-    if (!Object.keys(clean).length) throw new Error('请先填写至少一门科目的有效满分，再保存模板。');
-    localStorage.setItem(FULL_MARK_KEY, JSON.stringify(clean));
     return clean;
   }
+  async function loadFullMarkTemplate() {
+    const res = await api('/api/default-rules');
+    let marks = cleanMarks(res.rules?.full_marks);
+    let legacy = null;
+    try {
+      legacy = JSON.parse(localStorage.getItem(LEGACY_FULL_MARK_KEY) || 'null');
+    } catch (_) {
+      legacy = null;
+    }
+    const legacyMarks = cleanMarks(legacy);
+    if (Object.keys(legacyMarks).length && !Object.keys(marks).length) {
+      await api('/api/default-rules', { rules: { ...res.rules, full_marks: legacyMarks } });
+      marks = legacyMarks;
+    }
+    localStorage.removeItem(LEGACY_FULL_MARK_KEY);
+    fullMarkTemplate = Object.keys(marks).length ? marks : null;
+    return fullMarkTemplate;
+  }
+  const getFullMarkTemplate = () => fullMarkTemplate;
+  async function setFullMarkTemplate(marks) {
+    const clean = cleanMarks(marks);
+    if (!Object.keys(clean).length) throw new Error('请先填写至少一门科目的有效满分，再保存模板。');
+    // Saving replaces the whole default rule set, so write back the current defaults with the new marks.
+    const res = await api('/api/default-rules');
+    await api('/api/default-rules', { rules: { ...res.rules, full_marks: clean } });
+    fullMarkTemplate = clean;
+    return clean;
+  }
+
   function bindShutdown(button, statusEl) {
     if (!button) return;
     let armed = false,
@@ -372,6 +394,7 @@
     icons,
     downloadBlob,
     fullMarkPresets,
+    loadFullMarkTemplate,
     getFullMarkTemplate,
     setFullMarkTemplate,
     openPrintDocument,

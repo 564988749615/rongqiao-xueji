@@ -1358,7 +1358,7 @@
     renderData();
     Z.notice('已读取提供的原始表，检查后可保存为考试档案。');
   }
-  function applyRuleMarkPreset(presetId) {
+  async function applyRuleMarkPreset(presetId) {
     const form = $('rules-form');
     if (!form) return;
     const inputs = [...form.querySelectorAll('[name="fullmark"]')];
@@ -1374,10 +1374,10 @@
       inputs.forEach(input => {
         if (input.value.trim() !== '') current[input.dataset.subject] = Number(input.value);
       });
-      const saved = Z.setFullMarkTemplate(current);
+      const saved = await Z.setFullMarkTemplate(current);
       const bar = $('rule-mark-presets');
       if (bar) bar.outerHTML = window.LeaderRules.ruleMarkPresetsHTML();
-      Z.notice(`已保存 ${Object.keys(saved).length} 科常用满分模板。`);
+      Z.notice(`已将 ${Object.keys(saved).length} 科满分存为学校默认满分（随备份保存，新考试自动套用）。`);
       return;
     }
     const preset =
@@ -3673,6 +3673,7 @@
   Z.bindShutdown($('shutdown-button'));
   header();
   run(null, async () => {
+    await Z.loadFullMarkTemplate().catch(() => null);
     await loadExams();
     await loadView();
     if (queryAction === 'abc' && S.analysis) openAbcExportDrawer();

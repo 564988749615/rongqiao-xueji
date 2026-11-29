@@ -82,7 +82,7 @@ HTTP 适配层   server.py        路由表 @route、请求解码 read_upload、
 | 快速出表设置 | `quick.js`；键 `zhixu.quick.settings.v1` | 浏览器 |
 | 分模块打印台选择 | `leader-print-studio.js`；键 `zhixu-print-studio-v2` | 浏览器 |
 | 导出时的数据版本（过时提示） | `leader-edits.js`；键 `zhixu-export-versions-v1` | 浏览器 |
-| 满分模板（预设按钮） | `common.js` `Z.get/setFullMarkTemplate`；键 `rongqiao.fullmarks.template.v1` | 浏览器（与服务端默认口径的关系见 P-5） |
+| 学校满分模板 | settings.default_rules.full_marks（`Z.load/get/setFullMarkTemplate` 读写，ADR-021） | SQLite，随备份 |
 | S3 配置与同步状态 | `server.get_s3_config/get_s3_status` → settings 表 | SQLite（密钥不回传前端） |
 
 每个 localStorage 键只由一个模块读写；成绩与档案数据从不写入浏览器存储。
