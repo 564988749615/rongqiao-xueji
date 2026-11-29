@@ -1,12 +1,12 @@
 """Optional item-level / section-level score analysis (difficulty, discrimination, lecture queue)."""
 from __future__ import annotations
 
-import csv
 import io
 import math
 import re
 from decimal import Decimal, ROUND_HALF_UP
 
+from tabular import read_rows
 from workbook import class_sort_key, normalize_class
 
 _ID_HEADERS = {'学号', '考号', '学生编码', '编码', '准考证号', 'id', 'student_id'}
@@ -39,35 +39,6 @@ def _to_float(val) -> float | None:
         return None
 
 
-def _read_rows(filename: str, content_bytes: bytes) -> list[list]:
-    if not content_bytes:
-        raise ValueError('小题分文件为空，请重新选择文件。')
-    lower = filename.lower()
-    if lower.endswith('.csv'):
-        text = None
-        for enc in ('utf-8-sig', 'gb18030', 'utf-8'):
-            try:
-                text = content_bytes.decode(enc)
-                break
-            except UnicodeDecodeError:
-                continue
-        if text is None:
-            raise ValueError('CSV 编码无法识别，请另存为 UTF-8 编码或 Excel (.xlsx) 后重试。')
-        return [row for row in csv.reader(io.StringIO(text))]
-    if lower.endswith(('.xlsx', '.xlsm')):
-        import openpyxl
-        try:
-            wb = openpyxl.load_workbook(io.BytesIO(content_bytes), data_only=True, read_only=True)
-        except Exception as exc:
-            raise ValueError('无法读取小题分工作簿，请确认文件是未加密且完整的 .xlsx 文件。') from exc
-        try:
-            ws = wb.active
-            return [list(r) for r in ws.iter_rows(values_only=True)]
-        finally:
-            wb.close()
-    raise ValueError('小题分导入支持 .xlsx、.xlsm 和 .csv 格式。旧版 .xls 请先另存为 .xlsx。')
-
-
 def _parse_header_item(raw: str) -> tuple[str, float | None]:
     text = str(raw or '').strip()
     m = _FULL_MARK_RE.search(text)
@@ -80,7 +51,7 @@ def _parse_header_item(raw: str) -> tuple[str, float | None]:
 
 def parse_item_scores_file(filename: str, content_bytes: bytes, *, subject: str = '') -> dict:
     """Parse an item-level or section-level score table without guessing missing full marks."""
-    raw_rows = _read_rows(filename, content_bytes)
+    raw_rows = read_rows(content_bytes, filename, label='小题分')
     if not raw_rows:
         raise ValueError('小题分文件没有可读取的内容。')
 

@@ -1,17 +1,17 @@
 """Read score workbooks without altering the uploaded source."""
 from __future__ import annotations
 
-import csv
 import io
 import math
 import re
 import uuid
-import zipfile
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import openpyxl
+
+from tabular import MAX_COLUMNS, XLSX_SUFFIXES, decode_csv, open_xlsx, read_rows, sheet_rows
 
 
 SUBJECT_ORDER = ["语文", "数学", "英语", "物理", "化学", "政治", "历史", "地理", "生物", "体育", "信息技术", "科学", "音乐", "美术", "劳动"]
@@ -26,7 +26,6 @@ IGNORED_HEADERS = {"序号", "编号", "性别", "备注", "说明", "状态", "
 DERIVED_TOKENS = ("排名", "名次", "等级", "得分率", "平均", "总分", "总成绩", "标准分", "赋分", "进退", "弱科", "薄弱", "达标", "集中", "优生")
 MISSING_WORDS = {"", "缺考", "缺", "未考", "旷考", "缓考", "免考", "未录入", "缺失", "待录入", "无", "--", "-", "—", "/", "na", "n/a", "null", "none"}
 MAX_ROWS = 50000
-MAX_COLUMNS = 256
 _CN_DIGITS = {"一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
 
 
@@ -152,70 +151,35 @@ def _score(value: Any, row: int, subject: str, warnings: list) -> float | int | 
     return int(numeric) if numeric.is_integer() else numeric
 
 
-def _decrypt_and_validate_xlsx(content: bytes, password: str | None) -> bytes:
-    if not content.startswith(b"PK"):
-        if not password:
-            raise ValueError(
-                "文件可能已加密或不是有效的 .xlsx。请提供密码，或在 Excel 中另存为未加密的 .xlsx 后导入。\n"
-                "排查建议：1) 若表格有打开密码，请展开「文件有密码？」填写后重试；"
-                "2) 若为 WPS/钉钉导出的加密表，先用 Excel 打开再「另存为 → Excel 工作簿 (.xlsx)」；"
-                "3) 确认文件不是手动改后缀名的 .xls 或 .csv。"
-            )
-        try:
-            import msoffcrypto
-        except ImportError as exc:
-            raise ValueError("当前环境未安装加密读取组件，请先运行安装依赖，或另存为未加密的 .xlsx。") from exc
-        try:
-            decrypted = io.BytesIO()
-            office = msoffcrypto.OfficeFile(io.BytesIO(content))
-            office.load_key(password=password, verify_password=True)
-            office.decrypt(decrypted)
-            content = decrypted.getvalue()
-        except Exception as exc:
-            raise ValueError("未能解密文件，请核对密码与文件格式。") from exc
-    try:
-        with zipfile.ZipFile(io.BytesIO(content)) as archive:
-            if sum(item.file_size for item in archive.infolist()) > 100 * 1024 * 1024:
-                raise ValueError("工作簿展开后超过100MB，请仅保留需要导入的原始成绩页。")
-    except ValueError:
-        raise
-    except Exception as exc:
-        raise ValueError("无法读取工作簿，请确认文件是完整的 .xlsx 文件。") from exc
-    return content
+def _best_sheet(workbook, find_header, title_token: str):
+    """Pick the worksheet whose first 20 rows best match `find_header`; titles containing
+    `title_token` win, then more recognized subject columns, then visible, then earliest."""
+    candidates = []
+    for order, sheet in enumerate(workbook.worksheets):
+        found = find_header(sheet_rows(sheet, max_row=20))
+        if found:
+            _, mapping = found
+            title_bonus = 100 if title_token in sheet.title else 0
+            visible_bonus = 1 if sheet.sheet_state == "visible" else 0
+            candidates.append((title_bonus + len(mapping["subjects"]), visible_bonus, -order, sheet.title))
+    if not candidates:
+        return None, 0
+    return workbook[max(candidates)[3]], len(candidates)
 
 
 def _xlsx_rows(content: bytes, password: str | None) -> tuple[list[list[Any]], str, int]:
-    content = _decrypt_and_validate_xlsx(content, password)
-    try:
-        workbook = openpyxl.load_workbook(io.BytesIO(content), data_only=True, read_only=True, keep_links=False)
-    except Exception as exc:
-        raise ValueError("无法读取工作簿，请确认文件是完整的 .xlsx 文件。") from exc
-    candidates = []
-    try:
-        for order, sheet in enumerate(workbook.worksheets):
-            head = [list(row) for row in sheet.iter_rows(min_row=1, max_row=20, max_col=min(sheet.max_column or MAX_COLUMNS, MAX_COLUMNS), values_only=True)]
-            found = _find_header(head)
-            if found:
-                header_index, mapping = found
-                # Prefer explicitly named raw input over derived sheets.
-                raw_bonus = 100 if "原始" in sheet.title else 0
-                visible_bonus = 1 if sheet.sheet_state == "visible" else 0
-                candidates.append((raw_bonus + len(mapping["subjects"]), visible_bonus, -order, sheet.title, header_index))
-        if not candidates:
+    with open_xlsx(content, password) as workbook:
+        sheet, candidate_count = _best_sheet(workbook, _find_header, "原始")
+        if sheet is None:
             raise ValueError(
                 "未找到成绩表头。请在前20行包含“班级”和至少一门学科，如“语文”“数学”或“英语”。\n"
                 "排查建议：1) 检查表格顶部是否有超过 20 行的说明文字或空行；"
                 "2) 取消表头区域的跨行/跨列合并单元格，确保「班级」与各学科名在同一行；"
                 "3) 若有多个工作表，将原始成绩明细页放到第一个工作表或命名为「原始数据」。"
             )
-        _, _, _, name, header_index = max(candidates)
-        sheet = workbook[name]
         if (sheet.max_row or 0) > MAX_ROWS + 20:
             raise ValueError("单次导入最多支持50,000行，请拆分成绩表后导入。")
-        rows = [list(row) for row in sheet.iter_rows(max_col=min(sheet.max_column or MAX_COLUMNS, MAX_COLUMNS), values_only=True)]
-        return rows, name, len(candidates)
-    finally:
-        workbook.close()
+        return sheet_rows(sheet), sheet.title, candidate_count
 
 
 def _parse_score_rows(
@@ -330,22 +294,9 @@ def parse_workbook(content: bytes, filename: str, metadata: dict | None = None, 
     filename = Path(filename).name
     suffix = Path(filename).suffix.lower()
     if suffix == ".csv":
-        decoded = None
-        for encoding in ("utf-8-sig", "gb18030"):
-            try:
-                decoded = content.decode(encoding)
-                break
-            except UnicodeDecodeError:
-                continue
-        if decoded is None:
-            raise ValueError("CSV编码无法识别，请另存为UTF-8编码后重试。")
-        try:
-            dialect = csv.Sniffer().sniff(decoded[:8192], delimiters=",\t;")
-        except csv.Error:
-            dialect = csv.excel
-        rows = list(csv.reader(io.StringIO(decoded), dialect=dialect))
+        rows = decode_csv(content)
         sheet_name, candidate_count = "CSV", 1
-    elif suffix in (".xlsx", ".xlsm"):
+    elif suffix in XLSX_SUFFIXES:
         rows, sheet_name, candidate_count = _xlsx_rows(content, password)
     else:
         raise ValueError(
@@ -396,51 +347,13 @@ def parse_teachers_workbook(content: bytes, filename: str, password: str | None 
     filename = Path(filename).name
     suffix = Path(filename).suffix.lower()
     if suffix == ".csv":
-        decoded = None
-        for encoding in ("utf-8-sig", "gb18030"):
-            try:
-                decoded = content.decode(encoding)
-                break
-            except UnicodeDecodeError:
-                continue
-        if decoded is None:
-            raise ValueError("CSV编码无法识别，请另存为UTF-8编码后重试。")
-        try:
-            dialect = csv.Sniffer().sniff(decoded[:8192], delimiters=",\t;")
-        except csv.Error:
-            dialect = csv.excel
-        rows = list(csv.reader(io.StringIO(decoded), dialect=dialect))
-        sheet_name = "CSV"
-    elif suffix in (".xlsx", ".xlsm"):
-        if not content.startswith(b"PK"):
-            if not password:
-                raise ValueError("文件可能已加密或不是有效的 .xlsx。")
-            import msoffcrypto
-            decrypted = io.BytesIO()
-            office = msoffcrypto.OfficeFile(io.BytesIO(content))
-            office.load_key(password=password, verify_password=True)
-            office.decrypt(decrypted)
-            content = decrypted.getvalue()
-        with zipfile.ZipFile(io.BytesIO(content)) as archive:
-            if sum(item.file_size for item in archive.infolist()) > 100 * 1024 * 1024:
-                raise ValueError("工作簿展开后超过100MB，请精简后导入。")
-        wb = openpyxl.load_workbook(io.BytesIO(content), data_only=True, read_only=True, keep_links=False)
-        try:
-            candidates = []
-            for order, sheet in enumerate(wb.worksheets):
-                head = [list(r) for r in sheet.iter_rows(min_row=1, max_row=20, max_col=min(sheet.max_column or MAX_COLUMNS, MAX_COLUMNS), values_only=True)]
-                found = _find_teacher_header(head)
-                if found:
-                    _, cols = found
-                    bonus = 100 if "教师" in sheet.title else 0
-                    candidates.append((bonus + len(cols["subjects"]), -order, sheet.title))
-            if not candidates:
+        rows, sheet_name = decode_csv(content), "CSV"
+    elif suffix in XLSX_SUFFIXES:
+        with open_xlsx(content, password) as wb:
+            sheet, _ = _best_sheet(wb, _find_teacher_header, "教师")
+            if sheet is None:
                 raise ValueError("未找到任课教师表头。请包含“班级”以及“班主任”或学科列（如语文、数学）。")
-            _, _, sheet_name = max(candidates)
-            sheet = wb[sheet_name]
-            rows = [list(r) for r in sheet.iter_rows(max_col=min(sheet.max_column or MAX_COLUMNS, MAX_COLUMNS), values_only=True)]
-        finally:
-            wb.close()
+            rows, sheet_name = sheet_rows(sheet), sheet.title
     else:
         raise ValueError("支持 .xlsx、.xlsm 和 .csv 格式的任课教师表。")
 
@@ -555,14 +468,8 @@ def inspect_multi_workbook(
         raise ValueError("文件为空，请重新选择工作簿文件。")
     filename = Path(filename).name
     suffix = Path(filename).suffix.lower()
-    if suffix not in (".xlsx", ".xlsm"):
+    if suffix not in XLSX_SUFFIXES:
         raise ValueError("多考总表批量导入仅支持 .xlsx / .xlsm 工作簿；单个 CSV 请使用常规导入。")
-    raw_bytes = _decrypt_and_validate_xlsx(content, password)
-    try:
-        wb = openpyxl.load_workbook(io.BytesIO(raw_bytes), data_only=True, read_only=True, keep_links=False)
-    except Exception as exc:
-        raise ValueError("无法读取工作簿，请确认文件是完整的 .xlsx 文件。") from exc
-
     existing_by_name = {}
     for ex in (existing_exams or []):
         nm = _text(ex.get("name"))
@@ -573,7 +480,7 @@ def inspect_multi_workbook(
     teacher_sheets = []
     ignored_sheets = []
 
-    try:
+    with open_xlsx(content, password) as wb:
         for order, sheet in enumerate(wb.worksheets):
             title = sheet.title
             if any(tok in title for tok in _NON_RAW_SHEET_TOKENS):
@@ -582,10 +489,7 @@ def inspect_multi_workbook(
             if (sheet.max_row or 0) > MAX_ROWS + 20:
                 ignored_sheets.append({"sheet": title, "reason": "超过 50,000 行上限"})
                 continue
-            rows = [
-                list(r)
-                for r in sheet.iter_rows(max_col=min(sheet.max_column or MAX_COLUMNS, MAX_COLUMNS), values_only=True)
-            ]
+            rows = sheet_rows(sheet)
             if not rows:
                 ignored_sheets.append({"sheet": title, "reason": "空白工作表"})
                 continue
@@ -634,8 +538,6 @@ def inspect_multi_workbook(
                     ignored_sheets.append({"sheet": title, "reason": str(exc)[:80]})
                     continue
             ignored_sheets.append({"sheet": title, "reason": "未识别到成绩或任课教师表头"})
-    finally:
-        wb.close()
 
     if not score_sheets and not teacher_sheets:
         raise ValueError("工作簿中未识别到可导入的成绩页或任课教师页，请确认表头包含“班级”和学科列。")
@@ -857,32 +759,7 @@ def apply_name_fixes(dataset: dict, fixes: list[dict] | None) -> int:
 
 def parse_score_edits_file(content: bytes, filename: str) -> list[dict]:
     """Parse an uploaded score-correction Excel/CSV file into row records."""
-    import csv
-    import io
-    from pathlib import Path
-
-    ext = Path(filename or '').suffix.lower()
-    raw_rows: list[list] = []
-    if ext == '.csv':
-        text = None
-        for enc in ('utf-8-sig', 'utf-8', 'gb18030'):
-            try:
-                text = content.decode(enc)
-                break
-            except UnicodeDecodeError:
-                continue
-        if text is None:
-            raise ValueError('更正表 CSV 编码无法识别，请另存为 UTF-8 或 Excel 后重试。')
-        raw_rows = list(csv.reader(io.StringIO(text)))
-    else:
-        import openpyxl
-        wb = openpyxl.load_workbook(io.BytesIO(content), data_only=True, read_only=True)
-        try:
-            ws = wb.active
-            for row in ws.iter_rows(values_only=True):
-                raw_rows.append(list(row))
-        finally:
-            wb.close()
+    raw_rows = read_rows(content, filename, label='更正表')
 
     if not raw_rows:
         raise ValueError('更正表为空，请检查文件内容。')
@@ -954,33 +831,8 @@ def parse_subject_supplement_file(
     subject: str = "体育",
 ) -> dict:
     """Parse a standalone single-subject score sheet (e.g. 体育/物理/化学) and match against an existing exam."""
-    if not content_bytes:
-        raise ValueError("补录成绩文件为空，请重新选择文件。")
     sub_name = SUBJECT_ALIASES.get(_header(subject), subject.strip() or "体育")
-    lower = filename.lower()
-    if lower.endswith(".csv"):
-        text = None
-        for enc in ("utf-8-sig", "gb18030", "utf-8"):
-            try:
-                text = content_bytes.decode(enc)
-                break
-            except UnicodeDecodeError:
-                continue
-        if text is None:
-            raise ValueError("CSV 编码无法识别，请另存为 UTF-8 或 Excel (.xlsx) 后重试。")
-        raw_rows = [row for row in csv.reader(io.StringIO(text))]
-    elif lower.endswith((".xlsx", ".xlsm")):
-        try:
-            wb = openpyxl.load_workbook(io.BytesIO(content_bytes), data_only=True, read_only=True)
-        except Exception as exc:
-            raise ValueError("无法读取补录工作簿，请确认文件是未加密且完整的 .xlsx 文件。") from exc
-        try:
-            ws = wb.active
-            raw_rows = [list(r) for r in ws.iter_rows(values_only=True)]
-        finally:
-            wb.close()
-    else:
-        raise ValueError("单科补录支持 .xlsx、.xlsm 和 .csv 格式。旧版 .xls 请先另存为 .xlsx。")
+    raw_rows = read_rows(content_bytes, filename, label="单科补录")
 
     header_idx = None
     col_id = col_name = col_class = col_score = None
