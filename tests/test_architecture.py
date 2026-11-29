@@ -176,6 +176,21 @@ class FrontendRules(unittest.TestCase):
                 found.append(f'{path.name}:{line} const {match.group(1)}')
         self.assertEqual(found, [], 'Bind from Z instead, e.g. `const { signed, pct } = Z;`')
 
+    def test_each_storage_key_has_one_owner(self):
+        import re
+        owners = {}
+        for path in sorted((ROOT / 'web').glob('*.js')):
+            for key in re.findall(r"['\"]((?:zhixu|rongqiao)[-.][\w.-]+)['\"]", path.read_text(encoding='utf-8')):
+                owners.setdefault(key, set()).add(path.name)
+        shared = {k: sorted(v) for k, v in owners.items() if len(v) > 1}
+        self.assertEqual(shared, {}, 'A browser storage key must be read/written by a single module.')
+        self.assertTrue(owners, 'storage key scan found nothing; update the pattern')
+
+    def test_playwright_resolved_in_one_place(self):
+        found = [p.name for p in (ROOT / 'tests').glob('*.cjs')
+                 if p.name != 'playwright.cjs' and 'node_modules/playwright' in p.read_text(encoding='utf-8')]
+        self.assertEqual(found, [], "Use require('./playwright.cjs').")
+
 
 class VocabularyRules(unittest.TestCase):
     """ADR-007: header vocabulary (班级 / 姓名 sets) is owned by workbook.py; parsers extend it, never copy it."""

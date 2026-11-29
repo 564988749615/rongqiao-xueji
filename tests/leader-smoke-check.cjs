@@ -4,7 +4,7 @@
 // failed /api request, or a view that renders nothing.
 // Usage: ZHIXU_DATA_DIR=/tmp/x python3 server.py --port 8880 --no-open &
 //        ZHIXU_TEST_URL=http://127.0.0.1:8880 node tests/leader-smoke-check.cjs
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || '/Users/zkw/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const { chromium } = require('./playwright.cjs');
 const assert = require('node:assert/strict');
 const base = process.env.ZHIXU_TEST_URL || 'http://127.0.0.1:8880';
 if (!/^http:\/\/127\.0\.0\.1:88[89]\d$/.test(base)) throw new Error('Use an isolated test server on port 8880-8899.');

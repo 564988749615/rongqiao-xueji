@@ -2,12 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 
-let playwright;
-try {
-  playwright = require('playwright');
-} catch (_) {
-  playwright = require('/Users/zkw/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
-}
+const playwright = require('./playwright.cjs');
 
 const BASE = process.env.ZHIXU_TEST_URL || 'http://127.0.0.1:8880';
 

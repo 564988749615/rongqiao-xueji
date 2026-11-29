@@ -1,8 +1,7 @@
 'use strict';
 // Run only against a dedicated test database: ZHIXU_DATA_DIR=/tmp/zhixu-leader-test python server.py --port 8880 --no-open
 const path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict');
-const runtime='/Users/zkw/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright';
-let chromium;try{({chromium}=require('playwright'));}catch(_){({chromium}=require(runtime));}
+const {chromium}=require('./playwright.cjs');
 const base=process.env.ZHIXU_TEST_URL||'http://127.0.0.1:8880';
 if(!/^http:\/\/127\.0\.0\.1:(8880|8881|8882)$/.test(base))throw new Error('Use an isolated test server on port 8880, 8881, or 8882.');
 const evidence=process.env.ZHIXU_EVIDENCE_DIR||path.join(require('node:os').tmpdir(),'zhixu-evidence','leader');fs.mkdirSync(evidence,{recursive:true});

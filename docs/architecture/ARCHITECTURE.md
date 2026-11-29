@@ -66,7 +66,25 @@ HTTP 适配层   server.py        路由表 @route、请求解码 read_upload、
 | 成绩更正（叠加层，可撤销） | score_edits 表 | SQLite；`score_edits.effective_dataset` 叠加 |
 | 口径 | exams.rules / settings.default_rules | SQLite |
 | 分析结果 | `server.exam_analysis` 进程内 LRU 缓存（键含 data_version、rules） | 内存，可重算 |
-| 页面 UI 状态 | 各页面 `S` / `state` 对象 + localStorage | 浏览器 |
+| 考试档案页 UI 状态 | `leader.js` 的 `S` 对象；持久化键 `zhixu-leader-ui` | 浏览器 |
+| 快速出表设置 | `quick.js`；键 `zhixu.quick.settings.v1` | 浏览器 |
+| 分模块打印台选择 | `leader-print-studio.js`；键 `zhixu-print-studio-v2` | 浏览器 |
+| 导出时的数据版本（过时提示） | `leader-edits.js`；键 `zhixu-export-versions-v1` | 浏览器 |
+| 满分模板（预设按钮） | `common.js` `Z.get/setFullMarkTemplate`；键 `rongqiao.fullmarks.template.v1` | 浏览器（与服务端默认口径的关系见 P-5） |
+| S3 配置与同步状态 | `server.get_s3_config/get_s3_status` → settings 表 | SQLite（密钥不回传前端） |
+
+每个 localStorage 键只由一个模块读写；成绩与档案数据从不写入浏览器存储。
+
+## 配置与环境变量
+
+| 名称 | 作用 | 读取位置 |
+|---|---|---|
+| `ZHIXU_DATA_DIR` | SQLite 数据目录（默认 `./data`；mac 应用包默认 `~/Library/Application Support/融侨学迹/data`） | `store.DATA`、打包启动脚本 |
+| `--port` / `server.DEFAULT_PORT` | 本机端口（默认 8877） | `server.main` |
+| `server.VERSION` | 版本号唯一来源（ADR-010） | HTTP 头、打包脚本 |
+| `RONGQIAO_PYTHON` | 指定启动/打包使用的 Python | 启动与打包脚本 |
+| `NO_GUI_DIALOG` | 启动失败时不弹系统对话框 | mac 启动脚本 |
+| `ZHIXU_TEST_URL` / `ZHIXU_EVIDENCE_DIR` / `PLAYWRIGHT_MODULE` | 浏览器验收的服务地址、截图目录、Playwright 位置 | `tests/*.cjs`（Playwright 只经 `tests/playwright.cjs` 解析） |
 
 ## 测试
 
