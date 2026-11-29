@@ -92,3 +92,15 @@ CSV 解码与 xlsx 打开。行为分裂：只有两条路径支持加密文件�
 
 **防回归**：`ExcelStyleRules`（`Font`/`PatternFill` 只在 exporter 构造；“处更正”文案只在 exporter）；
 `tests/test_templates.py` 要求每个模板都能被其对应解析器读回（7 项）。
+
+## ADR-007 表头词汇归 `workbook.py`，按语义扩展而非复制（已采纳）
+
+**背景**：小题分解析自带班级/姓名/学号集合，已与主导入漂移（“教学班”“班级名称”主导入可识别、小题分不可）；
+成绩更正表的班级别名也是另一份子集，且只做精确匹配（“班级（必填）”等写法无法识别）。
+
+**决策**：`workbook.CLASS_HEADERS` / `NAME_HEADERS` 与 `header_key()`（原私有 `_header`）为权威词汇与归一化；
+其他解析器以并集扩展（如 `CLASS_HEADERS | {'class'}`）。**学号集合不合并**：主导入的 `ID_HEADERS` 表示跨考试稳定身份，
+不得包含考号；小题分只需单场行键，显式定义 `_ROW_KEY_HEADERS = ID_HEADERS | EXAM_ID_HEADERS | …`。
+主导入词汇本身不扩充（扩充会改变已有考试的学生身份键，破坏历次关联）。
+
+**防回归**：`VocabularyRules`（含“班级”/“姓名”的集合字面量只允许在 workbook.py）；`HeaderVocabularyTests`。

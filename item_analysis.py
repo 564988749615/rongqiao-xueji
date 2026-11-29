@@ -6,11 +6,13 @@ import re
 
 from engine import rounded
 from tabular import read_rows
-from workbook import class_sort_key, normalize_class
+from workbook import CLASS_HEADERS, EXAM_ID_HEADERS, ID_HEADERS, NAME_HEADERS, class_sort_key, header_key, normalize_class
 
-_ID_HEADERS = {'学号', '考号', '学生编码', '编码', '准考证号', 'id', 'student_id'}
-_NAME_HEADERS = {'姓名', '学生姓名', 'name'}
-_CLASS_HEADERS = {'班级', '班别', '班号', '行政班', 'class'}
+# Item scores are analysed within one exam, so an exam number is an acceptable row key here
+# (unlike workbook.ID_HEADERS, which must be stable across exams).
+_ROW_KEY_HEADERS = ID_HEADERS | EXAM_ID_HEADERS | {'学生编码', '编码', 'id', 'student_id'}
+_NAME_HEADERS = NAME_HEADERS | {'name'}
+_CLASS_HEADERS = CLASS_HEADERS | {'class'}
 _SKIP_HEADERS = {'总分', '客观题总分', '主观题总分', '名次', '排名', '班排', '校排', '年级排名', '备注', '序号', '等级'}
 _FULL_MARK_ROW_LABELS = {'满分', '分值', '本题满分', '小题满分', '标准分值'}
 _FULL_MARK_RE = re.compile(r'[（(]\s*(?:满分|分值)?\s*(\d+(?:\.\d+)?)\s*分?\s*[）)]\s*$')
@@ -62,14 +64,14 @@ def parse_item_scores_file(filename: str, content_bytes: bytes, *, subject: str 
         for idx, cell in enumerate(cells):
             if not cell:
                 continue
-            low = cell.lower()
-            if cell in _CLASS_HEADERS or low in _CLASS_HEADERS:
+            key = header_key(cell)
+            if key in _CLASS_HEADERS:
                 c_cls = idx
-            elif cell in _NAME_HEADERS or low in _NAME_HEADERS:
+            elif key in _NAME_HEADERS:
                 c_nam = idx
-            elif cell in _ID_HEADERS or low in _ID_HEADERS:
+            elif key in _ROW_KEY_HEADERS:
                 c_id = idx
-            elif cell in _SKIP_HEADERS or low in _SKIP_HEADERS:
+            elif key in _SKIP_HEADERS:
                 continue
             else:
                 name, fm = _parse_header_item(cell)

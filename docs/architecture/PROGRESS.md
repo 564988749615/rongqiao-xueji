@@ -33,6 +33,7 @@ tests/check.sh --ui            # 另加 5 套浏览器验收（需本机 Chrome 
 | E13 | 历史遗留未使用导入、重复字典键 | engine/s3_store/distribution/tests | ✅ 批次 2 |
 | E15 | Excel 外观（字体/色值 ~40 处）、防注入函数 ×2、版本标签 ×5、模板生成器 ×5 分散且样式分叉；模板与解析器无一致性保障 | exporter/distribution/workbook/item_analysis | ✅ 批次 7 |
 | E16 | 前端“数据版本”标签拼接 ×8（措辞不一） | web/*.js | ✅ 批次 8 |
+| E17 | 表头词汇在小题分/更正表解析器中复制且漂移，更正表不做表头归一化 | item_analysis/workbook | ✅ 批次 9 |
 | E14 | 浏览器验收脚本腐化（2/4 在 HEAD 失败；quick 脚本默认端口写死） | tests/*.cjs | ✅ 批次 5 |
 
 ## 任务池（按价值/风险排序）
@@ -124,3 +125,8 @@ tests/check.sh --ui            # 另加 5 套浏览器验收（需本机 Chrome 
 - 前后端以同一组字面量钉住（`common-format-check.cjs` 与 `CrossLanguageContracts.test_version_label_literals`），
   并禁止在 common.js 之外再拼接“处更正”。每处改动为单行替换，符合 P-1 的最小触面约束。
 - 验证：`tests/check.sh --ui` 全部通过。
+
+### 批次 9 · 表头词汇归一（ADR-007）
+- `workbook.header_key` 公开；小题分与更正表解析器复用 `CLASS_HEADERS` / `NAME_HEADERS` 并做统一归一化。
+- 学号语义差异保留并显式命名（`_ROW_KEY_HEADERS`），主导入词汇不扩充以保护已有学生身份键。
+- 验证：单测 + 架构测试全部通过。

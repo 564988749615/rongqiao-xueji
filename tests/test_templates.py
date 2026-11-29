@@ -73,3 +73,17 @@ class TemplateRoundTripTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class HeaderVocabularyTests(unittest.TestCase):
+    """Parsers share workbook's class/name vocabulary and header normalization."""
+
+    def test_item_scores_accept_every_canonical_class_header(self):
+        content = '教学班,姓名,第1题(5分)\n01,甲,5\n01,乙,3\n'.encode('utf-8')
+        parsed = parse_item_scores_file('items.csv', content, subject='数学')
+        self.assertEqual(len(parsed['students']), 2)
+
+    def test_correction_headers_are_normalized(self):
+        content = ' 学号 , 班级（必填） ,科目,新分数\n001,01,数学,90\n'.encode('utf-8')
+        rows = parse_score_edits_file(content, 'fix.csv')
+        self.assertEqual((rows[0]['identifier'], rows[0]['class_raw'], rows[0]['subject']), ('001', '01', '数学'))

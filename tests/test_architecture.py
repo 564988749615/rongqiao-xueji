@@ -177,6 +177,22 @@ class FrontendRules(unittest.TestCase):
         self.assertEqual(found, [], 'Bind from Z instead, e.g. `const { signed, pct } = Z;`')
 
 
+class VocabularyRules(unittest.TestCase):
+    """ADR-007: header vocabulary (班级 / 姓名 sets) is owned by workbook.py; parsers extend it, never copy it."""
+
+    def test_class_and_name_header_sets_only_in_workbook(self):
+        def rule(path, tree):
+            if path.name == 'workbook.py':
+                return
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Set):
+                    values = {e.value for e in node.elts if isinstance(e, ast.Constant)}
+                    if values & {'班级', '姓名'}:
+                        yield node.lineno, f'header set {sorted(values)[:4]}'
+
+        self.assertEqual(offenders(rule), [], 'Extend workbook.CLASS_HEADERS / NAME_HEADERS instead.')
+
+
 class ExcelStyleRules(unittest.TestCase):
     """ADR-006: every workbook takes fonts, fills and the injection guard from exporter.py."""
 

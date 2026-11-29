@@ -74,7 +74,8 @@ def normalize_class(value: Any) -> str:
     return text
 
 
-def _header(value: Any) -> str:
+def header_key(value: Any) -> str:
+    """Normalized header text for vocabulary lookups: lower-case, no spaces, bracketed notes removed."""
     text = _text(value).lower()
     text = re.sub(r"[\s\u3000]", "", text)
     text = re.sub(r"[（(\[].*?[）)\]]", "", text)
@@ -82,7 +83,7 @@ def _header(value: Any) -> str:
 
 
 def _subject(value: Any) -> str | None:
-    header = _header(value)
+    header = header_key(value)
     if any(token in header for token in ("排名", "名次", "等级", "得分率", "平均", "总分", "总成绩", "标准分", "赋分")):
         return None
     for tail in ("原始成绩", "原始分", "成绩", "分数", "得分"):
@@ -99,7 +100,7 @@ def _find_header(rows: list[list[Any]]) -> tuple[int, dict] | None:
         duplicate_subjects = []
         used_indices = set()
         for index, cell in enumerate(row[:MAX_COLUMNS]):
-            header = _header(cell)
+            header = header_key(cell)
             if header in CLASS_HEADERS:
                 columns.setdefault("class", index)
                 used_indices.add(index)
@@ -124,7 +125,7 @@ def _find_header(rows: list[list[Any]]) -> tuple[int, dict] | None:
                 if index in used_indices:
                     continue
                 raw_label = _text(cell)
-                header = _header(cell)
+                header = header_key(cell)
                 if not header or header in IGNORED_HEADERS or any(tok in header for tok in DERIVED_TOKENS):
                     continue
                 if raw_label not in unrecognized:
@@ -348,7 +349,7 @@ def _find_teacher_header(rows: list[list[Any]]) -> tuple[int, dict] | None:
     for row_index, row in enumerate(rows[:20]):
         cols: dict[str, Any] = {"subjects": {}}
         for index, cell in enumerate(row[:MAX_COLUMNS]):
-            header = _header(cell)
+            header = header_key(cell)
             if header in CLASS_HEADERS:
                 cols.setdefault("class", index)
             elif header in HOMEROOM_HEADERS:
@@ -791,15 +792,16 @@ def parse_score_edits_file(content: bytes, filename: str) -> list[dict]:
     if not raw_rows:
         raise ValueError('更正表为空，请检查文件内容。')
 
+    # The locator column may hold a stable id, an exam number or a name; matching happens later.
     id_aliases = {'学号或姓名', '学号', '考号', '准考证号', '学生标识', '姓名', '学生姓名', '学生'}
-    cls_aliases = {'班级', '班号', '班别', '所在班级'}
+    cls_aliases = CLASS_HEADERS | {'所在班级'}
     sub_aliases = {'科目', '学科', '更正科目', '修改科目'}
     val_aliases = {'新分数', '更正后分数', '修改后分数', '分数', '成绩', '新成绩'}
 
     header_idx = None
     col_map: dict[str, int] = {}
     for r_idx, row in enumerate(raw_rows[:15]):
-        norm = [str(c or '').strip() for c in row]
+        norm = [header_key(c) for c in row]
         found: dict[str, int] = {}
         for c_idx, cell in enumerate(norm):
             if not cell:
@@ -858,7 +860,7 @@ def parse_subject_supplement_file(
     subject: str = "体育",
 ) -> dict:
     """Parse a standalone single-subject score sheet (e.g. 体育/物理/化学) and match against an existing exam."""
-    sub_name = SUBJECT_ALIASES.get(_header(subject), subject.strip() or "体育")
+    sub_name = SUBJECT_ALIASES.get(header_key(subject), subject.strip() or "体育")
     raw_rows = read_rows(content_bytes, filename, label="单科补录")
 
     header_idx = None
@@ -873,7 +875,7 @@ def parse_subject_supplement_file(
         for idx, cell in enumerate(cells):
             if not cell:
                 continue
-            h = _header(cell)
+            h = header_key(cell)
             if h in ID_HEADERS or h in EXAM_ID_HEADERS:
                 if c_id is None:
                     c_id = idx
