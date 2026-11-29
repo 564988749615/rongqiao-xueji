@@ -4,9 +4,7 @@ from __future__ import annotations
 from decimal import Decimal, ROUND_HALF_UP
 import math
 
-
-def _rounded(value: float, quant: str = '0.01') -> float:
-    return float(Decimal(str(value)).quantize(Decimal(quant), rounding=ROUND_HALF_UP))
+from engine import mean_std, rounded
 
 
 def calc_pr(rank: int | float | None, participants: int) -> float | None:
@@ -16,7 +14,7 @@ def calc_pr(rank: int | float | None, participants: int) -> float | None:
     if participants == 1:
         return 100.0
     raw = (1.0 - (float(rank) - 1.0) / (participants - 1.0)) * 100.0
-    return _rounded(max(0.0, min(100.0, raw)), '0.1')
+    return rounded(max(0.0, min(100.0, raw)), 1)
 
 
 def calc_t_score(value: float | None, mean: float | None, std: float | None) -> float | None:
@@ -25,16 +23,7 @@ def calc_t_score(value: float | None, mean: float | None, std: float | None) -> 
         return None
     if std is None or std <= 1e-9:
         return 50.0
-    return _rounded(50.0 + 10.0 * (float(value) - float(mean)) / float(std), '0.1')
-
-
-def _mean_std(values: list[float]) -> tuple[float | None, float | None]:
-    if not values:
-        return None, None
-    n = len(values)
-    mean = sum(values) / n
-    var = sum((v - mean) ** 2 for v in values) / n
-    return mean, math.sqrt(var)
+    return rounded(50.0 + 10.0 * (float(value) - float(mean)) / float(std), 1)
 
 
 def enrich_trends_scales(analysis: dict) -> list[dict]:
@@ -42,14 +31,14 @@ def enrich_trends_scales(analysis: dict) -> list[dict]:
     students = analysis.get('students') or []
     participants = int(analysis.get('summary', {}).get('participants') or 0)
     total_vals = [float(s['total']) for s in students if s.get('rank') is not None and s.get('total') is not None]
-    grade_mean, grade_std = _mean_std(total_vals)
+    grade_mean, grade_std = mean_std(total_vals)
 
     # Subject grade mean, std, and participant count
     sub_meta: dict[str, tuple[float | None, float | None, int]] = {}
     for st in analysis.get('subject_stats') or []:
         sub = st['subject']
         vals = [float(s['scores'][sub]) for s in students if s.get('scores', {}).get(sub) is not None]
-        m, sd = _mean_std(vals)
+        m, sd = mean_std(vals)
         sub_meta[sub] = (m, sd, int(st.get('count') or len(vals)))
 
     # Per-class PR accumulators
@@ -72,7 +61,7 @@ def enrich_trends_scales(analysis: dict) -> list[dict]:
     for c in analysis.get('class_stats') or []:
         cls = c['class']
         prs = class_total_prs.get(cls) or []
-        cls_pr = _rounded(sum(prs) / len(prs), '0.1') if prs else None
+        cls_pr = rounded(sum(prs) / len(prs), 1) if prs else None
         cls_t = calc_t_score(c.get('mean'), grade_mean, grade_std)
         new_subs = {}
         for sub, sq in (c.get('subjects') or {}).items():
@@ -81,7 +70,7 @@ def enrich_trends_scales(analysis: dict) -> list[dict]:
             new_subs[sub] = {
                 **sq,
                 't_score': calc_t_score(sq.get('mean'), sm, ssd),
-                'pr': _rounded(sum(sprs) / len(sprs), '0.1') if sprs else None,
+                'pr': rounded(sum(sprs) / len(sprs), 1) if sprs else None,
             }
         enriched.append({
             **c,
@@ -124,7 +113,7 @@ def calculate_history(saved_rows: list, payload: dict, analyze_fn, summary_fn) -
         info = summary_fn(row)
         participants = int(result['summary']['participants'] or 0)
         total_vals = [float(s['total']) for s in result['students'] if s.get('rank') is not None and s.get('total') is not None]
-        grade_mean, grade_std = _mean_std(total_vals)
+        grade_mean, grade_std = mean_std(total_vals)
         exams.append({k: info[k] for k in ('id', 'name', 'date')} | {'weight': weight, 'participants': participants})
         subject_trends.append({
             'exam_id': row['id'], 'name': info['name'], 'date': info['date'],
@@ -159,19 +148,19 @@ def calculate_history(saved_rows: list, payload: dict, analyze_fn, summary_fn) -
         weights = [h['weight'] for h in record['history']]
         prs = [h['pr'] for h in record['history'] if h.get('pr') is not None]
         ts = [h['t_score'] for h in record['history'] if h.get('t_score') is not None]
-        a = _rounded(sum(values) / len(values))
-        t = _rounded((sum(values) - max(values) - min(values)) / (len(values) - 2)) if len(values) >= 3 else None
-        w = _rounded(sum(x * y for x, y in zip(values, weights)) / sum(weights))
+        a = rounded(sum(values) / len(values), 2)
+        t = rounded((sum(values) - max(values) - min(values)) / (len(values) - 2), 2) if len(values) >= 3 else None
+        w = rounded(sum(x * y for x, y in zip(values, weights)) / sum(weights), 2)
         components = [Decimal(str(x)) for x in (a, t, w) if x is not None]
         composite = float((sum(components) / Decimal(len(components))).quantize(Decimal('0.0001'), rounding=ROUND_HALF_UP))
         record.update(
             attempts=len(values), mean=a, trimmed=t, weighted=w, composite=composite,
-            mean_pr=_rounded(sum(prs) / len(prs), '0.1') if prs else None,
+            mean_pr=rounded(sum(prs) / len(prs), 1) if prs else None,
             latest_pr=prs[-1] if prs else None,
-            pr_delta=_rounded(prs[-1] - prs[0], '0.1') if len(prs) >= 2 else None,
-            mean_t=_rounded(sum(ts) / len(ts), '0.1') if ts else None,
+            pr_delta=rounded(prs[-1] - prs[0], 1) if len(prs) >= 2 else None,
+            mean_t=rounded(sum(ts) / len(ts), 1) if ts else None,
             latest_t=ts[-1] if ts else None,
-            t_delta=_rounded(ts[-1] - ts[0], '0.1') if len(ts) >= 2 else None,
+            t_delta=rounded(ts[-1] - ts[0], 1) if len(ts) >= 2 else None,
         )
         result_rows.append(record)
 
@@ -195,8 +184,8 @@ def calculate_history(saved_rows: list, payload: dict, analyze_fn, summary_fn) -
         first_h = hist[0]
         last_rank_drop = (last_h['rank'] - prev_h['rank']) if (last_h.get('rank') and prev_h.get('rank')) else 0
         first_rank_drop = (last_h['rank'] - first_h['rank']) if (last_h.get('rank') and first_h.get('rank')) else 0
-        last_pr_drop = _rounded((prev_h['pr'] - last_h['pr']), '0.1') if (prev_h.get('pr') is not None and last_h.get('pr') is not None) else 0.0
-        first_pr_drop = _rounded((first_h['pr'] - last_h['pr']), '0.1') if (first_h.get('pr') is not None and last_h.get('pr') is not None) else 0.0
+        last_pr_drop = rounded((prev_h['pr'] - last_h['pr']), 1) if (prev_h.get('pr') is not None and last_h.get('pr') is not None) else 0.0
+        first_pr_drop = rounded((first_h['pr'] - last_h['pr']), 1) if (first_h.get('pr') is not None and last_h.get('pr') is not None) else 0.0
 
         consec_drops = 0
         for i in range(len(hist) - 1, 0, -1):

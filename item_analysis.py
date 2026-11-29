@@ -4,8 +4,8 @@ from __future__ import annotations
 import io
 import math
 import re
-from decimal import Decimal, ROUND_HALF_UP
 
+from engine import rounded
 from tabular import read_rows
 from workbook import class_sort_key, normalize_class
 
@@ -15,11 +15,6 @@ _CLASS_HEADERS = {'班级', '班别', '班号', '行政班', 'class'}
 _SKIP_HEADERS = {'总分', '客观题总分', '主观题总分', '名次', '排名', '班排', '校排', '年级排名', '备注', '序号', '等级'}
 _FULL_MARK_ROW_LABELS = {'满分', '分值', '本题满分', '小题满分', '标准分值'}
 _FULL_MARK_RE = re.compile(r'[（(]\s*(?:满分|分值)?\s*(\d+(?:\.\d+)?)\s*分?\s*[）)]\s*$')
-
-
-def _r(value: float, digits: int = 1) -> float:
-    q = '1' if digits == 0 else '0.' + '0' * (digits - 1) + '1'
-    return float(Decimal(str(value)).quantize(Decimal(q), rounding=ROUND_HALF_UP))
 
 
 def _to_float(val) -> float | None:
@@ -191,21 +186,21 @@ def analyze_item_scores(dataset: dict, *, class_name: str = '') -> dict:
         fm = it.get('full_mark')
         vals = [float(s['scores'][name]) for s in students if (s.get('scores') or {}).get(name) is not None]
         cnt = len(vals)
-        mean_v = _r(sum(vals) / cnt, 2) if cnt else None
-        max_v = _r(max(vals), 1) if cnt else None
-        min_v = _r(min(vals), 1) if cnt else None
+        mean_v = rounded(sum(vals) / cnt, 2) if cnt else None
+        max_v = rounded(max(vals), 1) if cnt else None
+        min_v = rounded(min(vals), 1) if cnt else None
 
-        score_rate = _r(mean_v / fm * 100.0, 1) if (mean_v is not None and fm and fm > 0) else None
-        total_loss = _r(sum(max(0.0, fm - v) for v in vals), 1) if (cnt and fm and fm > 0) else None
+        score_rate = rounded(mean_v / fm * 100.0, 1) if (mean_v is not None and fm and fm > 0) else None
+        total_loss = rounded(sum(max(0.0, fm - v) for v in vals), 1) if (cnt and fm and fm > 0) else None
 
         high_mean = low_mean = discrimination = None
         if group_k and fm and fm > 0:
             h_vals = [float(s['scores'][name]) for s in high_group if (s.get('scores') or {}).get(name) is not None]
             l_vals = [float(s['scores'][name]) for s in low_group if (s.get('scores') or {}).get(name) is not None]
             if h_vals and l_vals:
-                high_mean = _r(sum(h_vals) / len(h_vals), 2)
-                low_mean = _r(sum(l_vals) / len(l_vals), 2)
-                discrimination = _r((high_mean - low_mean) / fm, 2)
+                high_mean = rounded(sum(h_vals) / len(h_vals), 2)
+                low_mean = rounded(sum(l_vals) / len(l_vals), 2)
+                discrimination = rounded((high_mean - low_mean) / fm, 2)
 
         # Deterministic lecture priority classification
         if n_stu < 3:
@@ -260,7 +255,7 @@ def analyze_item_scores(dataset: dict, *, class_name: str = '') -> dict:
             'student_count': n_stu,
             'item_count': len(item_stats),
             'full_mark_known_count': sum(1 for x in item_stats if x['full_mark'] is not None),
-            'avg_score_rate': _r(sum(valid_rates) / len(valid_rates), 1) if valid_rates else None,
+            'avg_score_rate': rounded(sum(valid_rates) / len(valid_rates), 1) if valid_rates else None,
             'must_teach_count': sum(1 for x in item_stats if x['priority_code'] == 'must_teach'),
             'focus_count': sum(1 for x in item_stats if x['priority_code'] in ('focus_disc', 'check_base')),
             'small_sample': n_stu < 3,

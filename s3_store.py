@@ -13,7 +13,7 @@ import hmac
 import json
 import re
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote, urlencode, urlparse
+from urllib.parse import quote, urlparse
 from urllib.request import Request, urlopen
 import xml.etree.ElementTree as ET
 

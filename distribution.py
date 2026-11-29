@@ -8,6 +8,7 @@ import re
 import zipfile
 
 from class_brief import build_class_brief
+from engine import mean_std
 from history import calc_pr, calc_t_score
 
 # Polyphonic Chinese surname overrides mapped to GB2312 Level-1 homophones for accurate Pinyin sorting
@@ -19,7 +20,7 @@ _SURNAME_PINYIN_MAP = {
     '那': '纳', '乜': '聂', '曾': '增', '任': '人', '沈': '审',
     '燕': '烟', '俞': '鱼', '臧': '脏', '竺': '竹', '贾': '假',
     '褚': '楚', '逄': '旁', '阚': '看', '谌': '陈', '宿': '素',
-    '盛': '胜', '纪': '记', '解': '谢', '隗': '伟', '万': '万',
+    '盛': '胜', '纪': '记', '隗': '伟', '万': '万',
 }
 
 
@@ -41,15 +42,6 @@ def surname_sort_key(name: str) -> tuple:
                 parts.append(b'\xff' + ch.encode('utf-8'))
         key_bytes = b''.join(parts)
     return (0, key_bytes, text)
-
-
-def _mean_std(values: list[float]) -> tuple[float | None, float | None]:
-    if not values:
-        return None, None
-    n = len(values)
-    mean = sum(values) / n
-    var = sum((v - mean) ** 2 for v in values) / n
-    return mean, math.sqrt(var)
 
 
 def _safe_excel_cell(value):
@@ -130,7 +122,7 @@ def build_student_cards(
     for info, ana, _ in timeline_exams:
         participants = int(ana['summary']['participants'] or 0)
         totals = [float(s['total']) for s in ana['students'] if s.get('rank') is not None and s.get('total') is not None]
-        g_mean, g_std = _mean_std(totals)
+        g_mean, g_std = mean_std(totals)
         by_id = {}
         for s in ana['students']:
             if s.get('identity_reliable'):

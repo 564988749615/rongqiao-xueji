@@ -4,8 +4,8 @@ from __future__ import annotations
 from collections import Counter
 import math
 
-from engine import cutoff as calc_cutoff, rank_position, rounded
-from workbook import SUBJECT_ORDER, class_sort_key, normalize_class
+from engine import cutoff as calc_cutoff, mean_std, rank_position, rounded
+from workbook import class_sort_key, normalize_class, subject_sort_key
 
 TEMPLATE1_LEADER_TOP = [50, 100, 200, 300, 400, 500, 600, 700, 800]
 TEMPLATE1_TEACHER_TOP = [200, 300, 400, 500, 600, 700, 800]
@@ -53,10 +53,6 @@ def _diff(curr: float | int | None, base: float | int | None, digits: int = 1):
         return None
     val = curr - base
     return int(val) if digits == 0 else rounded(val, digits)
-
-
-def _subject_sort_key(sub: str) -> tuple:
-    return (0, SUBJECT_ORDER.index(sub)) if sub in SUBJECT_ORDER else (1, sub)
 
 
 def _quantile(sorted_vals: list[float], p: float) -> float | None:
@@ -237,7 +233,7 @@ def build_class_brief(
 
     all_subjects = sorted(
         {sub for _, analysis, _ in grade_exams for sub in analysis["subjects"]},
-        key=_subject_sort_key,
+        key=subject_sort_key,
     )
 
     # Pre-evaluate ratios for all exams in the grade timeline
@@ -333,10 +329,7 @@ def build_class_brief(
     bottom20_count = sum(1 for s in curr_cls_active if s["rank"] is not None and s["rank"] > bottom20_rank)
     bottom20_rate = _pct(bottom20_count, curr_tl["participants"])
     grade_totals = [float(s["total"]) for s in curr_active_all if s.get("total") is not None]
-    grade_std = None
-    if grade_totals and curr_tl["grade_mean"] is not None:
-        gm = float(curr_tl["grade_mean"])
-        grade_std = rounded(math.sqrt(sum((v - gm) ** 2 for v in grade_totals) / len(grade_totals)), 1)
+    grade_std = rounded(mean_std(grade_totals)[1], 1) if curr_tl["grade_mean"] is not None else None
     dist_shape = _classify_distribution_shape(
         [float(s["total"]) for s in curr_cls_active if s.get("total") is not None],
         mean=curr_tl["mean"],

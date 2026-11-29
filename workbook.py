@@ -16,6 +16,12 @@ from tabular import MAX_COLUMNS, XLSX_SUFFIXES, decode_csv, open_xlsx, read_rows
 
 SUBJECT_ORDER = ["语文", "数学", "英语", "物理", "化学", "政治", "历史", "地理", "生物", "体育", "信息技术", "科学", "音乐", "美术", "劳动"]
 SUBJECT_ALIASES = {s: s for s in SUBJECT_ORDER}
+
+
+def subject_sort_key(subject: str) -> tuple:
+    """Canonical subject display order: built-in order first, then custom subjects by name."""
+    return (0, SUBJECT_ORDER.index(subject)) if subject in SUBJECT_ORDER else (1, subject)
+
 SUBJECT_ALIASES.update({"道德与法治": "政治", "道法": "政治", "道德法治": "政治", "思品": "政治", "思想品德": "政治", "政治与法治": "政治", "外语": "英语", "信息科技": "信息技术"})
 CLASS_HEADERS = {"班级", "班号", "班别", "行政班", "教学班", "班级名称", "班"}
 NAME_HEADERS = {"姓名", "学生姓名", "名字", "学生"}
@@ -198,7 +204,7 @@ def _parse_score_rows(
     header_index, mapping = found
     if mapping["duplicate_subjects"]:
         raise ValueError("同一表头出现重复学科列：" + "、".join(mapping["duplicate_subjects"]) + "。请保留一列实际分数后重试。")
-    subjects = sorted(mapping["subjects"], key=lambda x: SUBJECT_ORDER.index(x))
+    subjects = sorted(mapping["subjects"], key=subject_sort_key)
     warnings: list[dict] = []
     dataset_id = str(uuid.uuid4())
     parsed_rows = []
@@ -365,7 +371,7 @@ def _parse_teacher_rows(rows: list[list[Any]], sheet_name: str) -> dict:
     if not found:
         raise ValueError("未找到任课教师表头。请包含“班级”以及“班主任”或学科列。")
     header_index, mapping = found
-    subjects = sorted(mapping["subjects"], key=lambda x: SUBJECT_ORDER.index(x))
+    subjects = sorted(mapping["subjects"], key=subject_sort_key)
     parsed = []
     for row in rows[header_index + 1:]:
         if not any(v is not None and _text(v) != "" for v in row):

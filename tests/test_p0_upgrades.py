@@ -8,7 +8,6 @@ import unittest
 import urllib.request
 import zipfile
 from pathlib import Path
-from unittest.mock import patch
 
 import class_brief
 import server

@@ -6,11 +6,11 @@ synthetic statistics are involved, and input datasets are never mutated.
 from __future__ import annotations
 
 import math
-from collections import Counter, defaultdict
+from collections import Counter
 from decimal import Decimal, ROUND_HALF_UP
 from statistics import mean, pstdev
 
-from workbook import SUBJECT_ORDER, class_sort_key, normalize_class
+from workbook import class_sort_key, normalize_class
 
 
 ENGINE_VERSION = "1.0.0"
@@ -94,6 +94,14 @@ def build_score_bins(values: list[float], step: float) -> list[dict]:
         })
         cur -= step_dec
     return result
+
+
+def mean_std(values: list[float]) -> tuple[float | None, float | None]:
+    """Unrounded mean and population standard deviation; (None, None) for an empty list."""
+    if not values:
+        return None, None
+    avg = sum(values) / len(values)
+    return avg, math.sqrt(sum((v - avg) ** 2 for v in values) / len(values))
 
 
 def stats(values):

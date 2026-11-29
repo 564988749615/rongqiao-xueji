@@ -43,6 +43,7 @@ from item_analysis import (
 from engine import (
     PORTABLE_RULE_KEYS,
     analyze,
+    mean_std,
     validate_dataset as _validate_dataset_core,
     validate_portable_rules,
 )
@@ -55,7 +56,6 @@ from exporter import (
 from history import calc_pr, calc_t_score, calculate_history as _calculate_history_core, enrich_trends_scales
 import s3_store
 from workbook import (
-    SUBJECT_ORDER,
     apply_name_fixes,
     check_roster_hygiene,
     generate_pe_template_xlsx,
@@ -65,6 +65,7 @@ from workbook import (
     parse_subject_supplement_file,
     parse_teachers_workbook,
     parse_workbook,
+    subject_sort_key,
 )
 
 TERM_OPTIONS = ('初一上', '初一下', '初二上', '初二下', '初三上', '初三下')
@@ -1536,8 +1537,7 @@ class Handler(BaseHTTPRequestHandler):
                 matched_classes.add(rec.get('class', ''))
                 parts = int(ana['summary'].get('participants') or 0)
                 totals = [float(x['total']) for x in ana['students'] if x.get('rank') is not None and x.get('total') is not None]
-                g_mean = (sum(totals) / len(totals)) if totals else None
-                g_std = ((sum((v - g_mean) ** 2 for v in totals) / len(totals)) ** 0.5) if (totals and g_mean is not None) else None
+                g_mean, g_std = mean_std(totals)
                 weak_list = [w['subject'] for w in (rec.get('weak') or []) if isinstance(w, dict) and w.get('subject')]
                 for sub_w in weak_list[:2]:
                     weak_counter[sub_w] = weak_counter.get(sub_w, 0) + 1
@@ -2476,7 +2476,7 @@ class Handler(BaseHTTPRequestHandler):
                 tot_subs = list(rules.get('total_subjects') or dataset['subjects'])
                 if include and sub not in tot_subs:
                     tot_subs.append(sub)
-                    tot_subs.sort(key=lambda s: SUBJECT_ORDER.index(s) if s in SUBJECT_ORDER else 999)
+                    tot_subs.sort(key=subject_sort_key)
                 elif not include and sub in tot_subs:
                     tot_subs = [s for s in tot_subs if s != sub]
                 if not tot_subs:
@@ -2511,7 +2511,7 @@ class Handler(BaseHTTPRequestHandler):
             matched_scores = parsed['matched_scores']
             if sub_name not in dataset['subjects']:
                 dataset['subjects'].append(sub_name)
-                dataset['subjects'].sort(key=lambda s: SUBJECT_ORDER.index(s) if s in SUBJECT_ORDER else 999)
+                dataset['subjects'].sort(key=subject_sort_key)
                 for r in dataset['rows']:
                     r.setdefault('scores', {})
                     r['scores'].setdefault(sub_name, None)
@@ -2523,7 +2523,7 @@ class Handler(BaseHTTPRequestHandler):
             tot_subs = list(rules.get('total_subjects') or dataset['subjects'])
             if include_in_total and sub_name not in tot_subs:
                 tot_subs.append(sub_name)
-                tot_subs.sort(key=lambda s: SUBJECT_ORDER.index(s) if s in SUBJECT_ORDER else 999)
+                tot_subs.sort(key=subject_sort_key)
             elif not include_in_total and sub_name in tot_subs:
                 tot_subs = [s for s in tot_subs if s != sub_name]
             if tot_subs:

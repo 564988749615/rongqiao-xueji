@@ -66,5 +66,46 @@ class FileReadingRules(unittest.TestCase):
         self.assertEqual(offenders(rule), [], 'Read uploads via tabular.read_rows / tabular.open_xlsx.')
 
 
+class NumericPrimitiveRules(unittest.TestCase):
+    """ADR-002: half-up rounding, mean/std and subject ordering each have one owner."""
+
+    def test_half_up_rounding_only_in_engine(self):
+        # history.py keeps one exact-Decimal average for the composite score (documented in ADR-002).
+        allowed = {'engine.py': None, 'history.py': 1}
+
+        def rule(path, tree):
+            uses = [n.lineno for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id == 'ROUND_HALF_UP']
+            limit = allowed.get(path.name, 0)
+            if limit is not None and len(uses) > limit:
+                yield uses[0], f'ROUND_HALF_UP used {len(uses)}x'
+
+        self.assertEqual(offenders(rule), [], 'Use engine.rounded(value, digits).')
+
+    def test_no_shadow_helpers(self):
+        owners = {'rounded': 'engine.py', 'mean_std': 'engine.py', 'subject_sort_key': 'workbook.py'}
+        shadows = {name.lstrip('_') for name in owners}
+
+        def rule(path, tree):
+            for node in ast.walk(tree):
+                if isinstance(node, ast.FunctionDef):
+                    base = node.name.lstrip('_')
+                    if base in shadows and owners[base] != path.name:
+                        yield node.lineno, f'def {node.name} (owner: {owners[base]})'
+                    if node.name in ('_r', '_rounded'):
+                        yield node.lineno, f'def {node.name} (use engine.rounded)'
+
+        self.assertEqual(offenders(rule), [])
+
+    def test_subject_order_lookup_only_in_workbook(self):
+        def rule(path, tree):
+            if path.name == 'workbook.py':
+                return
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Attribute) and node.attr == 'index' and dotted(node.value) == 'SUBJECT_ORDER':
+                    yield node.lineno, 'SUBJECT_ORDER.index'
+
+        self.assertEqual(offenders(rule), [], 'Sort subjects with workbook.subject_sort_key.')
+
+
 if __name__ == '__main__':
     unittest.main()
