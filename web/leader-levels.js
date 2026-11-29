@@ -3,14 +3,7 @@
 (() => {
   const e = v => Z.escape(v ?? '');
   const n = (v, d = 1) => Z.num(v, d);
-  const pct = v => (v === null || v === undefined ? '—' : `${n(v, 1)}%`);
-  const signed = (v, d = 0, suffix = '') => {
-    if (v === null || v === undefined) return '—';
-    const num = Number(v);
-    if (!Number.isFinite(num)) return '—';
-    if (num === 0) return `0${suffix}`;
-    return `${num > 0 ? '+' : ''}${n(num, d)}${suffix}`;
-  };
+  const { pct, signed } = Z;
 
   function tierTone(lbl, tiers) {
     const idx = (tiers || []).indexOf(lbl);

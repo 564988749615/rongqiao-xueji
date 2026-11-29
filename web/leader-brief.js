@@ -3,16 +3,7 @@
 (() => {
   const e = value => Z.escape(value);
   const n = (value, digits = 1) => Z.num(value, digits);
-  const signed = (value, digits = 0, suffix = '') => {
-    if (value === null || value === undefined || value === '') return '—';
-    const num = Number(value);
-    if (!Number.isFinite(num)) return '—';
-    if (num === 0) return `0${suffix}`;
-    return `${num > 0 ? '+' : ''}${n(num, digits)}${suffix}`;
-  };
-  const pctText = v => (v === null || v === undefined ? '—' : `${n(v, 1)}%`);
-  const option = (value, label, chosen) => `<option value="${e(value)}"${String(value) === String(chosen) ? ' selected' : ''}>${e(label)}</option>`;
-  const btn = (label, action, attrs = '', style = 'secondary') => `<button class="btn ${style}" data-action="${action}" ${attrs}>${label}</button>`;
+  const { signed, pct: pctText, fixed: fix, option, btn } = Z;
 
   function dualTimelineSVG(timeline, highRatio, mainRatio) {
     if (!timeline || timeline.length < 2) {
@@ -411,7 +402,6 @@
     return openPrintWindow(`${first.meta.grade} ${scope} 有效分与单科薄弱汇总`, list.map(b => template2HTML(b, ratioMode)), true);
   }
 
-  const fix = (v, d = 1) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? '—' : Number(v).toFixed(d));
 
   function buildClassQueueHTML(brief, state) {
     const m = brief.meta, h = brief.headline;

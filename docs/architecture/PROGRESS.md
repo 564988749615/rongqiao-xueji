@@ -11,10 +11,13 @@ uvx ruff check --select F *.py tests/*.py      # 未使用导入/未定义名
 ZHIXU_DATA_DIR=/tmp/zx python3 server.py --port 8880 --no-open &
 node tests/quick-ui-check.cjs http://127.0.0.1:8880 /tmp/ev 样例/原始数据.xlsx
 ZHIXU_TEST_URL=http://127.0.0.1:8880 node tests/score-edit-ui-check.cjs
+ZHIXU_TEST_URL=http://127.0.0.1:8880 node tests/leader-smoke-check.cjs   # 每个脚本前换一个空数据目录
+node tests/common-format-check.cjs
 ```
 
 基线（治理开始时 HEAD `531665b`）：单测 60/60 通过；浏览器 `quick-ui-check`、`score-edit-ui-check`
 通过；`leader-ui-check`、`history-ui-check` 在 HEAD 上即失败（断言的是改版前的页面文案，见 T-14）。
+新增 `tests/leader-smoke-check.cjs`（在 HEAD 上通过）补足 leader 页各视图与班情模块的运行时覆盖。
 
 ## 熵清单（发现 → 状态）
 
@@ -30,7 +33,7 @@ ZHIXU_TEST_URL=http://127.0.0.1:8880 node tests/score-edit-ui-check.cjs
 | E8 | 设置读写：`get_default_rules` 与 `_get_setting_json` 平行 | server.py | ✅ 批次 3 |
 | E9 | S3“已配置”检查 ×4、secret_key 回填 ×2 | server.py | ✅ 批次 3 |
 | E10 | `exam_summary` / `exam_analysis` 对缺列旧行的兼容分支（迁移已回填，无调用方） | server.py | ✅ 批次 3 |
-| E11 | 前端格式化函数重复：`signed` ×4、`pct`/`pctText` ×5、`option` ×5、`btn` ×3、`fix` ×2 | web/leader-*.js | 待办 T-8 |
+| E11 | 前端格式化函数重复：`signed` ×4、`pct`/`pctText` ×5、`option` ×5、`btn` ×3、`fix` ×2 | web/leader-*.js | ✅ 批次 4 |
 | E12 | 测试夹具重复：每个服务测试文件各自起服务器、切数据目录 | tests/*.py | 待办 T-9 |
 | E13 | 历史遗留未使用导入、重复字典键 | engine/s3_store/distribution/tests | ✅ 批次 2 |
 | E14 | 浏览器验收脚本腐化（2/4 在 HEAD 失败；quick 脚本默认端口写死） | tests/*.cjs | 待办 T-14 |
@@ -44,7 +47,7 @@ ZHIXU_TEST_URL=http://127.0.0.1:8880 node tests/score-edit-ui-check.cjs
 - [x] T-5 成绩更正模块：叠加、校验、预览、文件匹配、保存/撤销/解锁
 - [x] T-6 HTTP 层：路由表、上传解码、考试可变更守卫、S3 配置读取
 - [x] T-7 学生检索与成长档案逻辑移出 Handler
-- [ ] T-8 前端格式化工具归一到 `window.Z`
+- [x] T-8 前端格式化工具归一到 `window.Z`
 - [ ] T-9 测试夹具共享 `tests/support.py`
 - [x] T-10 清理 lint 遗留（`ruff --select F` 归零；纳入检查脚本见 T-11）
 - [ ] T-11 一键检查脚本（单测 + 架构 + lint）
@@ -83,3 +86,8 @@ ZHIXU_TEST_URL=http://127.0.0.1:8880 node tests/score-edit-ui-check.cjs
   `exam_summary`/`exam_analysis` 旧行兼容分支、模板下载 5 个重复分支（合并为一个参数化路由）。
 - 验证：单测 77/77；API 差分回放 88 个请求与 HEAD 逐字一致（仅 S3 提示统一）；浏览器 quick、score-edit 通过。
 - 防回归：`LayeringRules`（模块登记、依赖方向、SQL 只在 store）。
+
+### 批次 4 · 前端格式化工具归一（T-8）
+- `window.Z` 新增 `signed / pct / fixed / option / btn`；删除 7 个页面模块中的 15 份副本。
+- 新增 `FrontendRules` 架构约束、`common-format-check.cjs`（24 例）与 `leader-smoke-check.cjs`。
+- 验证：单测 78/78；浏览器 quick、score-edit、leader-smoke 通过。

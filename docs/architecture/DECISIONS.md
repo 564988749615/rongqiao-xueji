@@ -53,3 +53,14 @@ CSV 解码与 xlsx 打开。行为分裂：只有两条路径支持加密文件�
 
 **防回归**：`tests/test_architecture.py::LayeringRules` —— `.execute()` 只允许出现在 `store.py`；
 每个模块的内部依赖必须登记在 `ALLOWED_IMPORTS` 且符合表中方向；新增模块未登记即失败。
+
+## ADR-004 前端共享格式化只在 `web/common.js`（已采纳）
+
+**背景**：`signed` ×4、`pct`/`pctText` ×5、`option` ×5、`btn` ×3、`fix` ×2 分别复制在各 leader-*.js 中，
+且存在细微分叉：`option` 有严格相等与字符串相等两种选中判定；`leader-levels` 的 `signed('')` 输出 `0` 而其余输出 `—`。
+
+**决策**：`window.Z` 提供 `signed / pct / fixed / option / btn` 唯一实现（选中判定统一为字符串相等；空值统一为 `—`），
+页面模块以 `const { signed, pct } = Z;` 绑定，不再定义。局部短别名 `e`/`n` 保留（仅为命名，不含逻辑）。
+
+**防回归**：`tests/test_architecture.py::FrontendRules` 禁止在 common.js 之外以箭头函数重定义上述名称；
+`tests/common-format-check.cjs` 为格式化契约（24 例）；`tests/leader-smoke-check.cjs` 遍历 7 个视图、班情 11 个动作。

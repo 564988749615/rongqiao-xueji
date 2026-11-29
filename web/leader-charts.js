@@ -3,8 +3,7 @@
 (() => {
   const e = value => Z.escape(value);
   const n = (value, digits = 1) => Z.num(value, digits);
-  const option = (value, label, chosen) => `<option value="${e(value)}"${value === chosen ? ' selected' : ''}>${e(label)}</option>`;
-  const btn = (label, action, attrs = '', style = 'secondary') => `<button class="btn ${style}" data-action="${action}" ${attrs}>${label}</button>`;
+  const { option, btn } = Z;
 
   function identityCell(id) {
     const text = String(id || '');

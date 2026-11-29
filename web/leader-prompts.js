@@ -3,14 +3,7 @@
 (() => {
   const e = v => Z.escape(v ?? '');
   const n = (v, d = 1) => Z.num(v, d);
-  const signed = (v, d = 1, sfx = '') => {
-    if (v === null || v === undefined || v === '') return '—';
-    const num = Number(v);
-    if (!Number.isFinite(num)) return '—';
-    if (num === 0) return `0${sfx}`;
-    return `${num > 0 ? '+' : ''}${n(num, d)}${sfx}`;
-  };
-  const pct = v => (v === null || v === undefined ? '—' : `${n(v, 1)}%`);
+  const { signed, pct } = Z;
 
   const BRIEF_SCENARIOS = [
     { id: 'meeting', name: '班情会发言稿', desc: '面向年级/校领导：增值亮点、分布形态、学科贡献与盯人抓手' },

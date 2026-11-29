@@ -1,7 +1,7 @@
 'use strict';
 (() => {
   const $ = id => document.getElementById(id), e = Z.escape, n = Z.num;
-  const fix = (v, d = 1) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? '—' : Number(v).toFixed(d));
+  const { fixed: fix, option, btn } = Z;
   const nav = [
     ['overview','全校总览','school','全校学情总览','各年级独立统计，每个结果都能查看依据。'],
     ['compare','班级与学科','chart','班级与学科','从群体差异进入班级，再回到学生成绩。'],
@@ -18,8 +18,6 @@
   const queryParams=new URLSearchParams(location.search),queryExam=queryParams.get('exam'),queryView=queryParams.get('view'),queryAction=queryParams.get('action'),today=new Date(),todayText=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-');
   const S={view:nav.some(x=>x[0]===queryView)?queryView:queryExam?'compare':nav.some(x=>x[0]===saved.view)?saved.view:'overview',examId:queryExam||saved.examId||'',presentation:!!saved.presentation,presentZoom:Math.min(130,Math.max(90,Number(saved.presentZoom)||100)),hiddenStudentCols:Array.isArray(saved.hiddenStudentCols)?saved.hiddenStudentCols:[],historyAlertFilter:'all',dataCohort:saved.dataCohort||'',customCohorts:Array.isArray(saved.customCohorts)?saved.customCohorts:[],mergeSubExamId:'',mergeSubSubject:'体育',mergeSubFile:null,mergeSubPreview:null,mergeSubIncludeTotal:true,itemAnalyses:null,itemSubject:'',itemClass:'',itemUploadSubject:'',exams:[],school:null,analysis:null,brief:null,briefClass:'',briefSection:saved.briefSection||'overview',briefDivergeMode:'main',overviewGrade:'',overviewHeatmapAll:false,abcExportMode:saved.abcExportMode||'six',promptOpts:{scenario:'meeting',anonStudents:true,anonTeachers:false,includeLists:true},studentPromptOpts:{scenario:'talk',anonStudent:true},lastProfileData:null,stagedEdits:{},pendingImportEdits:null,lastEditedCellKey:'',scoreEditsList:[],briefHighRatio:0.20,briefMainRatio:0.40,briefRatioOverride:false,briefCompareExamId:'',briefCompFilter:'all',briefCompSort:'rank',briefLevelTab:'dist',briefLevelFilter:'all',briefLevelSubject:'',printStudio:window.LeaderPrintStudio?window.LeaderPrintStudio.loadConfig():null,briefListTab:'high',briefTemplateTab:'tpl1-leader',briefTpl2Ratio:'main',teacherFile:null,trends:null,trendsGrade:'',classTrendMetric:'mean',classTrendScale:'raw',history:null,historySelection:[],historySelectionInitialized:false,notes:[],archives:[],s3:null,s3Snapshots:[],s3Diff:null,confirmDeleteS3:'',pending:null,pendingHygiene:null,multiFile:null,multiInspect:null,multiGrade:'初三',multiDate:todayText,subject:'总分',classSearch:'',studentSearch:'',studentClass:'',compareTab:'classes',tableId:'',reportSearch:'',page:0,historySearch:'',historyPage:0,weights:{},importMeta:{name:'',grade:'初2028届',term:'初一上',date:todayText},importError:'',noteDraft:'',confirmDeleteNote:'',confirmDeleteExam:'',drawerTable:null,drawerType:'',drawerFile:null,request:0};
   let lastFocus=null, inputTimer=null, composing=false;
-  const option=(value,label,chosen)=>`<option value="${e(value)}"${value===chosen?' selected':''}>${e(label)}</option>`;
-  const btn=(label,action,attrs='',style='secondary')=>`<button class="btn ${style}" data-action="${action}" ${attrs}>${label}</button>`;
   const warnings=items=>(items||[]).map(x=>typeof x==='string'?x:x.message).filter(Boolean);
   const {identityCell,identityLabel,trendSVG,growthChartSVG,subjectTrendSummary}=window.LeaderCharts;
   const classTrendTable=exams=>window.LeaderCharts.classTrendTable(exams,S.classTrendMetric,S.analysis?.metadata?.grade||'',S.classTrendScale);

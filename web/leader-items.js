@@ -3,8 +3,7 @@
 (() => {
   const e = v => Z.escape(v ?? '');
   const n = (v, d = 1) => Z.num(v, d);
-  const pct = v => (v === null || v === undefined ? '—' : `${n(v, 1)}%`);
-  const option = (val, label, chosen) => `<option value="${e(val)}"${String(val) === String(chosen) ? ' selected' : ''}>${e(label)}</option>`;
+  const { pct, option } = Z;
 
   function lectureTableObj(ana) {
     const rows = (ana?.lecture_queue || []).map((it, idx) => [

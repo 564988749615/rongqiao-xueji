@@ -159,5 +159,23 @@ class LayeringRules(unittest.TestCase):
         self.assertEqual(offenders(rule), [], 'Add a function to store.py instead of running SQL here.')
 
 
+class FrontendRules(unittest.TestCase):
+    """ADR-004: shared formatters live in web/common.js (window.Z); page modules bind, never redefine."""
+
+    SHARED = ('signed', 'pct', 'pctText', 'fixed', 'fix', 'option', 'btn')
+
+    def test_shared_formatters_not_redefined(self):
+        import re
+        pattern = re.compile(r'^\s*const\s+(' + '|'.join(self.SHARED) + r')\s*=\s*\(?[\w\s,=\'"]*\)?\s*=>', re.M)
+        found = []
+        for path in sorted((ROOT / 'web').glob('*.js')):
+            if path.name == 'common.js':
+                continue
+            for match in pattern.finditer(path.read_text(encoding='utf-8')):
+                line = path.read_text(encoding='utf-8')[:match.start()].count('\n') + 1
+                found.append(f'{path.name}:{line} const {match.group(1)}')
+        self.assertEqual(found, [], 'Bind from Z instead, e.g. `const { signed, pct } = Z;`')
+
+
 if __name__ == '__main__':
     unittest.main()

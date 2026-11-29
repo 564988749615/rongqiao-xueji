@@ -2,7 +2,7 @@
 /* 融侨学迹 · 规范化三标签口径设置（常用口径 / 科目与满分 / 等级比例 + 参数表导入导出） */
 (() => {
   const e = value => Z.escape(value);
-  const option = (value, label, chosen) => `<option value="${e(value)}"${String(value) === String(chosen) ? ' selected' : ''}>${e(label)}</option>`;
+  const { option } = Z;
 
   const DEFAULTS = {
     cutoff_ratio: 0.30,

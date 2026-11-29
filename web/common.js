@@ -4,6 +4,15 @@
   const safeCell = value => typeof value === 'string' && /^[\s]*[=+@-]/.test(value) ? "'" + value : value;
   const cellText = value => value === null || value === undefined ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
   const num = (value, digits = 1) => value === null || value === undefined || value === '' || !Number.isFinite(Number(value)) ? '—' : Number(value).toLocaleString('zh-CN', {maximumFractionDigits: digits});
+  const isBlank = value => value === null || value === undefined || value === '' || !Number.isFinite(Number(value));
+  // Signed delta: "+3"、"-1.5分"、"0人"; blank → "—".
+  const signed = (value, digits = 0, suffix = '') => isBlank(value) ? '—' : Number(value) === 0 ? `0${suffix}` : `${Number(value) > 0 ? '+' : ''}${num(value, digits)}${suffix}`;
+  // Percent already on a 0–100 scale, one decimal.
+  const pct = value => value === null || value === undefined ? '—' : `${num(value, 1)}%`;
+  // Fixed decimals without thousands separators (axis labels, bar values).
+  const fixed = (value, digits = 1) => isBlank(value) ? '—' : Number(value).toFixed(digits);
+  const option = (value, label, chosen) => `<option value="${escape(value)}"${String(value) === String(chosen) ? ' selected' : ''}>${escape(label)}</option>`;
+  const btn = (label, action, attrs = '', style = 'secondary') => `<button class="btn ${style}" data-action="${action}" ${attrs}>${label}</button>`;
   async function api(path, body) {
     const response = await fetch(path, body === undefined ? {cache:'no-store'} : {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     let result;
@@ -182,5 +191,5 @@
     });
   }
   const icons=name=>`<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${paths[name]||paths.file}</svg>`;
-  window.Z={api,upload,escape,num,tableHTML,copyTable,downloadTable,printTables,downloadWorkbook,notice,icons,downloadBlob,fullMarkPresets,getFullMarkTemplate,setFullMarkTemplate,bindShutdown};
+  window.Z={api,upload,escape,num,signed,pct,fixed,option,btn,tableHTML,copyTable,downloadTable,printTables,downloadWorkbook,notice,icons,downloadBlob,fullMarkPresets,getFullMarkTemplate,setFullMarkTemplate,bindShutdown};
 })();
