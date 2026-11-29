@@ -120,7 +120,7 @@ class LayeringRules(unittest.TestCase):
         'engine': {'workbook'},
         'history': {'engine'},
         'class_brief': {'engine', 'workbook'},
-        'distribution': {'class_brief', 'engine', 'history'},
+        'distribution': {'class_brief', 'engine', 'exporter', 'history'},
         'item_analysis': {'engine', 'tabular', 'workbook'},
         'students': {'engine', 'history'},
         'store': {'workbook'},
@@ -175,6 +175,30 @@ class FrontendRules(unittest.TestCase):
                 line = path.read_text(encoding='utf-8')[:match.start()].count('\n') + 1
                 found.append(f'{path.name}:{line} const {match.group(1)}')
         self.assertEqual(found, [], 'Bind from Z instead, e.g. `const { signed, pct } = Z;`')
+
+
+class ExcelStyleRules(unittest.TestCase):
+    """ADR-006: every workbook takes fonts, fills and the injection guard from exporter.py."""
+
+    def test_fonts_and_fills_only_built_in_exporter(self):
+        def rule(path, tree):
+            if path.name == 'exporter.py':
+                return
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call) and dotted(node.func).split('.')[-1] in ('Font', 'PatternFill'):
+                    yield node.lineno, dotted(node.func)
+
+        self.assertEqual(offenders(rule), [], 'Use exporter.font(...) / exporter.fill(...).')
+
+    def test_version_label_has_one_python_source(self):
+        def rule(path, tree):
+            if path.name == 'exporter.py':
+                return
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Constant) and isinstance(node.value, str) and '处更正' in node.value:
+                    yield node.lineno, repr(node.value[:30])
+
+        self.assertEqual(offenders(rule), [], 'Use exporter.version_label(meta).')
 
 
 class CrossLanguageContracts(unittest.TestCase):

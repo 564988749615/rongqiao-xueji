@@ -32,23 +32,14 @@ from distribution import (
     build_student_cards,
     build_student_cards_zip,
 )
-from item_analysis import (
-    analyze_item_scores,
-    build_item_template_xlsx,
-    parse_item_scores_file,
-)
+from item_analysis import analyze_item_scores, parse_item_scores_file
 from engine import (
     PORTABLE_RULE_KEYS,
     analyze,
     validate_dataset as _validate_dataset_core,
     validate_portable_rules,
 )
-from exporter import (
-    export_workbook,
-    generate_score_edits_template_xlsx,
-    generate_score_template_xlsx,
-    generate_teacher_template_xlsx,
-)
+from exporter import IMPORT_TEMPLATES, build_import_template, export_workbook
 from history import calculate_history as _calculate_history_core, enrich_trends_scales
 import s3_store
 import score_edits
@@ -57,7 +48,6 @@ import students
 from workbook import (
     apply_name_fixes,
     check_roster_hygiene,
-    generate_pe_template_xlsx,
     infer_term_from_name,
     inspect_multi_workbook,
     parse_score_edits_file,
@@ -390,19 +380,10 @@ def get_exam_detail(req, exam_id):
     )
 
 
-_TEMPLATES = {
-    'scores': (generate_score_template_xlsx, '融侨学迹_成绩导入模板.xlsx'),
-    'teachers': (generate_teacher_template_xlsx, '融侨学迹_任课教师模板.xlsx'),
-    'score-edits': (generate_score_edits_template_xlsx, '融侨学迹_成绩更正模板.xlsx'),
-    'item-scores': (build_item_template_xlsx, '融侨学迹_小题分导入模板.xlsx'),
-    'pe-scores': (generate_pe_template_xlsx, '融侨学迹_体育补录模板.xlsx'),
-}
-
-
-@route('GET', r'/api/templates/(scores|teachers|score-edits|item-scores|pe-scores)\.xlsx')
+@route('GET', r'/api/templates/(%s)\.xlsx' % '|'.join(map(re.escape, IMPORT_TEMPLATES)))
 def get_template(req, kind):
-    build, filename = _TEMPLATES[kind]
-    return FileResponse(build(), XLSX_MIME, filename)
+    filename, content = build_import_template(kind)
+    return FileResponse(content, XLSX_MIME, filename)
 
 
 @route('GET', r'/api/exams/([^/]+)/item-analyses')

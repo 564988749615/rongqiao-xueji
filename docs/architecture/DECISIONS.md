@@ -73,3 +73,20 @@ CSV 解码与 xlsx 打开。行为分裂：只有两条路径支持加密文件�
 **决策**：Python 为权威实现；前端镜像保留，由测试逐条比对学期表与正则表。凡确需双端实现的规则都按此方式登记。
 
 **防回归**：`tests/test_architecture.py::CrossLanguageContracts`。
+
+## ADR-006 Excel 输出的统一外观、版本标签与导入模板（已采纳）
+
+**背景**：分析导出、班主任班级包、ABC 等级表、5 个下载模板各自构造字体与底色（`Microsoft YaHei` 与 6 种色值
+重复约 40 处，ABC 表已漂移为另一组近似色）；防公式注入函数两份；“数据版本 vN · 含 M 处更正”在 Python 中拼接 5 处
+且有两种措辞；5 个模板生成器分散在 exporter / workbook / item_analysis，样式各异，且模板与解析器之间没有任何一致性保障。
+
+**决策**：`exporter.py` 拥有 Excel 外观：`COLORS` 语义色板、`font()` / `fill()` / `style_header_row()`、
+`write_table_sheet()`（标题 + 副标题 + 可选说明 + 斑马表格，供分析导出与班级包共用）、`safe_cell()`、
+`version_label()`；导入模板改为 `IMPORT_TEMPLATES` 数据规格 + `build_import_template(kind)`，路由由规格表生成。
+`workbook.py` 因此不再依赖 openpyxl（解析只经由 tabular）。ABC 等级色（A/B/C 语义色）保留为该表的专用配色。
+
+**后果**：班级包标题字号、冻结列与列宽改为与分析导出一致；模板统一表头样式、冻结首行与说明页样式；
+补录与小题分模板外观随之统一。学生卡包说明文件的版本措辞统一为标准标签。
+
+**防回归**：`ExcelStyleRules`（`Font`/`PatternFill` 只在 exporter 构造；“处更正”文案只在 exporter）；
+`tests/test_templates.py` 要求每个模板都能被其对应解析器读回（7 项）。

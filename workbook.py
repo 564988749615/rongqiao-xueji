@@ -1,7 +1,6 @@
 """Read score workbooks without altering the uploaded source."""
 from __future__ import annotations
 
-import io
 import math
 import re
 import uuid
@@ -9,7 +8,6 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-import openpyxl
 
 from tabular import MAX_COLUMNS, XLSX_SUFFIXES, decode_csv, open_xlsx, read_rows, sheet_rows
 
@@ -983,25 +981,3 @@ def parse_subject_supplement_file(
         "unmatched_count": len(unmatched),
         "preview": preview,
     }
-
-
-def generate_pe_template_xlsx() -> bytes:
-    """Generate a standard Excel template for standalone PE / single-subject score supplement."""
-    wb = openpyxl.Workbook()
-    ws = wb.active
-    ws.title = "体育补录模板"
-    ws.append(["学号", "姓名", "班级", "体育"])
-    ws.append(["20270101", "张一", "01", 48])
-    ws.append(["20270102", "李二", "01", 45.5])
-    ws.append(["20270103", "王三", "01", 50])
-    from openpyxl.styles import Alignment, Font, PatternFill
-    for cell in ws[1]:
-        cell.fill = PatternFill("solid", fgColor="EEE7F8")
-        cell.font = Font(name="Microsoft YaHei", size=10, bold=True, color="3D2570")
-        cell.alignment = Alignment(horizontal="center", vertical="center")
-    ws.row_dimensions[1].height = 24
-    for col_l, w in (("A", 14), ("B", 12), ("C", 10), ("D", 12)):
-        ws.column_dimensions[col_l].width = w
-    buf = io.BytesIO()
-    wb.save(buf)
-    return buf.getvalue()

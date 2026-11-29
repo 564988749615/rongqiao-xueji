@@ -1,7 +1,6 @@
 """Optional item-level / section-level score analysis (difficulty, discrimination, lecture queue)."""
 from __future__ import annotations
 
-import io
 import math
 import re
 
@@ -264,36 +263,3 @@ def analyze_item_scores(dataset: dict, *, class_name: str = '') -> dict:
         'items': item_stats,
         'lecture_queue': lecture_queue,
     }
-
-
-def build_item_template_xlsx() -> bytes:
-    """Build a standard Excel template for item/section score analysis."""
-    from openpyxl import Workbook
-    from openpyxl.styles import Alignment, Font, PatternFill
-
-    wb = Workbook()
-    ws = wb.active
-    ws.title = '小题分模板'
-    headers = ['学号', '姓名', '班级', '第1题(4分)', '第2题(4分)', '选择题汇总(30分)', '实验探究(12分)', '综合应用(18分)']
-    ws.append(headers)
-    ws.append(['20270101', '张一', '01', 4, 4, 28, 10, 15])
-    ws.append(['20270102', '李二', '01', 4, 0, 22, 7, 9])
-    ws.append(['20270103', '王三', '01', 0, 4, 24, 9, 12])
-
-    for cell in ws[1]:
-        cell.fill = PatternFill('solid', fgColor='EEE7F8')
-        cell.font = Font(name='Microsoft YaHei', size=10, bold=True, color='3D2570')
-        cell.alignment = Alignment(horizontal='center', vertical='center')
-    ws.row_dimensions[1].height = 24
-    for col_letter, width in (('A', 12), ('B', 10), ('C', 8), ('D', 13), ('E', 13), ('F', 17), ('G', 15), ('H', 15)):
-        ws.column_dimensions[col_letter].width = width
-
-    note_ws = wb.create_sheet('填写说明')
-    note_ws.append(['融侨学迹 · 小题分 / 板块分导入说明'])
-    note_ws.append(['1. 题号或板块列名建议在括号中注明满分，如「第1题(4分)」「阅读理解(25分)」；也可以在表头下方新增一行「满分」填各题分值。'])
-    note_ws.append(['2. 未提供满分的题目不会猜满分，仅计算均分；提供满分后自动计算得分率（难度）、高低分组区分度与累计失分讲评清单。'])
-    note_ws.append(['3. 缺考或未作答留空即可，0 分请填 0。'])
-
-    buf = io.BytesIO()
-    wb.save(buf)
-    return buf.getvalue()

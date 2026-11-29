@@ -9,6 +9,7 @@ import zipfile
 
 from class_brief import build_class_brief
 from engine import mean_std
+from exporter import COLORS, fill, font, safe_cell, version_label, workbook_bytes, write_table_sheet
 from history import calc_pr, calc_t_score
 
 # Polyphonic Chinese surname overrides mapped to GB2312 Level-1 homophones for accurate Pinyin sorting
@@ -42,13 +43,6 @@ def surname_sort_key(name: str) -> tuple:
                 parts.append(b'\xff' + ch.encode('utf-8'))
         key_bytes = b''.join(parts)
     return (0, key_bytes, text)
-
-
-def _safe_excel_cell(value):
-    if value is None or isinstance(value, (int, float, bool)):
-        return value
-    text = str(value)
-    return "'" + text if re.match(r'^\s*[=+@-]', text) else text
 
 
 def _student_advice(student: dict, sub_items: list[dict], history: list[dict]) -> dict:
@@ -242,122 +236,87 @@ def build_student_cards(
 def _class_excel_bytes(analysis: dict, brief: dict, cls: str) -> bytes:
     """Create a single-class headteacher workbook containing ZERO other-class student rows."""
     from openpyxl import Workbook
-    from openpyxl.styles import Alignment, Font, PatternFill
-    from openpyxl.utils import get_column_letter
 
-    wb = Workbook()
     meta = brief['meta']
     subjects = analysis['subjects']
     cls_students = [s for s in analysis['students'] if s['class'] == cls]
-
-    # Sheet 1: 本班成绩明细
-    ws1 = wb.active
-    ws1.title = f'{cls}班成绩明细'
-    ws1.sheet_view.showGridLines = False
-    ver = int(meta.get('data_version') or (analysis.get('metadata') or {}).get('data_version') or 1)
-    ec = int(meta.get('edit_count') or (analysis.get('metadata') or {}).get('edit_count') or 0)
-    version_tag = f'数据版本 v{ver} · 含 {ec} 处更正' if ec > 0 else f'数据版本 v{ver} · 原始导入'
-    ws1.append([f"{meta['grade']} · {meta['exam_name']} · {cls}班学生成绩与薄弱学科"])
-    ws1.append([f"考试日期：{meta['exam_date']} · {version_tag} · 仅包含{cls}班学生"])
-    ws1.append([])
-    cols1 = ['姓名', '总分', '班内名次', '年级名次', '总分ABC', '总分六级', *subjects, '优先关注薄弱科']
-    ws1.append(cols1)
-    for s in cls_students:
-        ws1.append([
-            _safe_excel_cell(s['name']),
-            s.get('total'),
-            s.get('class_rank'),
-            s.get('rank'),
-            (s.get('grades') or {}).get('总分') or '',
-            (s.get('levels') or {}).get('总分') or '',
-            *[(s.get('scores') or {}).get(sub) for sub in subjects],
-            '、'.join(w['subject'] for w in (s.get('weak') or []) if isinstance(w, dict) and w.get('subject')),
-        ])
-
-    # Sheet 2: 本班学科与双线诊断
-    ws2 = wb.create_sheet(f'{cls}班学科诊断')
-    ws2.sheet_view.showGridLines = False
+    version_tag = version_label({
+        'data_version': meta.get('data_version') or (analysis.get('metadata') or {}).get('data_version'),
+        'edit_count': meta.get('edit_count') or (analysis.get('metadata') or {}).get('edit_count'),
+    })
     hl = brief['headline']
-    ws2.append([f"{meta['grade']} · {meta['exam_name']} · {cls}班双线与学科诊断"])
-    ws2.append([
-        f"班主任：{meta.get('homeroom') or '未配置'} · "
-        f"{hl['high']['label']}达标 {hl['high']['count']}人（{hl['high']['rate'] or 0}%） · "
-        f"{hl['main']['label']}达标 {hl['main']['count']}人（{hl['main']['rate'] or 0}%）"
-    ])
-    ws2.append([])
-    cols2 = [
-        '学科', '任课教师', '本班均分', '年级均分',
-        f"{hl['high']['label']}单科达标", f"{hl['high']['label']}集中人数",
-        f"{hl['main']['label']}单科达标", f"{hl['main']['label']}集中人数", '诊断标签',
-    ]
-    ws2.append(cols2)
-    for row in brief.get('subject_diagnosis') or []:
-        ws2.append([
-            row['subject'],
-            _safe_excel_cell(row.get('teacher') or '—'),
-            row.get('mean'),
-            row.get('grade_mean'),
-            (row.get('high') or {}).get('achievers'),
-            (row.get('high') or {}).get('concentrated'),
-            (row.get('main') or {}).get('achievers'),
-            (row.get('main') or {}).get('concentrated'),
-            row.get('mismatch_label') or '均衡',
-        ])
-
-    # Sheet 3: 本班重点抓手名单
-    ws3 = wb.create_sheet(f'{cls}班重点名单')
-    ws3.sheet_view.showGridLines = False
-    ws3.append([f"{meta['grade']} · {meta['exam_name']} · {cls}班临界与导师制抓手名单"])
-    ws3.append(['仅本班学生，供班主任与任课教师精准包干使用'])
-    ws3.append([])
-    cols3 = ['名单类别', '姓名', '总分', '年级名次', '具体诊断 / 缺口学科']
-    ws3.append(cols3)
     lists = brief.get('action_lists') or {}
-    for item in lists.get('borderline_high') or []:
-        miss = '、'.join(f"{m['subject']}(-{m['gap']})" if m.get('gap') is not None else m['subject'] for m in (item.get('missing_subjects') or []))
-        ws3.append([f"冲{hl['high']['label']}临界", _safe_excel_cell(item['name']), item.get('total'), item.get('rank'), f"距线-{item.get('score_gap')}分；{miss}"])
-    for item in lists.get('borderline_main') or []:
-        miss = '、'.join(f"{m['subject']}(-{m['gap']})" if m.get('gap') is not None else m['subject'] for m in (item.get('missing_subjects') or []))
-        ws3.append([f"冲{hl['main']['label']}临界", _safe_excel_cell(item['name']), item.get('total'), item.get('rank'), f"距线-{item.get('score_gap')}分；{miss}"])
-    for item in lists.get('drop_alerts') or []:
-        ws3.append(['中优层流失预警', _safe_excel_cell(item['name']), None, item.get('curr_rank'), f"{item.get('prev_tier')}→{item.get('curr_tier')}，名次退步+{item.get('rank_drop')}"])
-    for item in lists.get('mentor_list') or []:
-        ws3.append(['导师制名单', _safe_excel_cell(item['name']), item.get('total'), item.get('rank'), '薄弱科：' + ('、'.join(item.get('weak') or []) or '—')])
 
-    # Styling all 3 sheets uniformly
-    for ws, cols in ((ws1, cols1), (ws2, cols2), (ws3, cols3)):
-        last = get_column_letter(len(cols))
-        ws.merge_cells(f'A1:{last}1')
-        ws.merge_cells(f'A2:{last}2')
-        ws['A1'].font = Font(name='Microsoft YaHei', size=15, bold=True, color='684792')
-        ws['A2'].font = Font(name='Microsoft YaHei', size=10, color='73647F')
-        ws.row_dimensions[1].height = 28
-        ws.row_dimensions[4].height = 26
-        for cell in ws[4]:
-            cell.fill = PatternFill('solid', fgColor='EEE7F8')
-            cell.font = Font(name='Microsoft YaHei', size=10, bold=True, color='493559')
-            cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
-        for row in ws.iter_rows(min_row=5):
-            for cell in row:
-                cell.font = Font(name='Microsoft YaHei', size=10, color='302A40')
-                cell.alignment = Alignment(vertical='center')
-                if isinstance(cell.value, float):
-                    cell.number_format = '0.##'
-            if row[0].row % 2 == 0:
-                for cell in row:
-                    cell.fill = PatternFill('solid', fgColor='FAF8FD')
-        for idx, col in enumerate(cols, 1):
-            ws.column_dimensions[get_column_letter(idx)].width = min(38, max(10, len(str(col)) * 1.9 + 3))
-        ws.freeze_panes = 'B5'
-        ws.page_setup.orientation = 'landscape'
-        ws.page_setup.paperSize = ws.PAPERSIZE_A4
-        ws.page_setup.fitToWidth = 1
-        ws.page_setup.fitToHeight = 0
-        ws.sheet_properties.pageSetUpPr.fitToPage = True
+    def missing(item):
+        return '、'.join(
+            f"{m['subject']}(-{m['gap']})" if m.get('gap') is not None else m['subject']
+            for m in (item.get('missing_subjects') or [])
+        )
 
-    buf = io.BytesIO()
-    wb.save(buf)
-    return buf.getvalue()
+    sheets = [
+        dict(
+            name=f'{cls}班成绩明细',
+            title=f"{meta['grade']} · {meta['exam_name']} · {cls}班学生成绩与薄弱学科",
+            subtitle=f"考试日期：{meta['exam_date']} · {version_tag} · 仅包含{cls}班学生",
+            columns=['姓名', '总分', '班内名次', '年级名次', '总分ABC', '总分六级', *subjects, '优先关注薄弱科'],
+            rows=[
+                [
+                    s['name'], s.get('total'), s.get('class_rank'), s.get('rank'),
+                    (s.get('grades') or {}).get('总分') or '', (s.get('levels') or {}).get('总分') or '',
+                    *[(s.get('scores') or {}).get(sub) for sub in subjects],
+                    '、'.join(w['subject'] for w in (s.get('weak') or []) if isinstance(w, dict) and w.get('subject')),
+                ]
+                for s in cls_students
+            ],
+        ),
+        dict(
+            name=f'{cls}班学科诊断',
+            title=f"{meta['grade']} · {meta['exam_name']} · {cls}班双线与学科诊断",
+            subtitle=(
+                f"班主任：{meta.get('homeroom') or '未配置'} · "
+                f"{hl['high']['label']}达标 {hl['high']['count']}人（{hl['high']['rate'] or 0}%） · "
+                f"{hl['main']['label']}达标 {hl['main']['count']}人（{hl['main']['rate'] or 0}%）"
+            ),
+            columns=[
+                '学科', '任课教师', '本班均分', '年级均分',
+                f"{hl['high']['label']}单科达标", f"{hl['high']['label']}集中人数",
+                f"{hl['main']['label']}单科达标", f"{hl['main']['label']}集中人数", '诊断标签',
+            ],
+            rows=[
+                [
+                    row['subject'], row.get('teacher') or '—', row.get('mean'), row.get('grade_mean'),
+                    (row.get('high') or {}).get('achievers'), (row.get('high') or {}).get('concentrated'),
+                    (row.get('main') or {}).get('achievers'), (row.get('main') or {}).get('concentrated'),
+                    row.get('mismatch_label') or '均衡',
+                ]
+                for row in brief.get('subject_diagnosis') or []
+            ],
+        ),
+        dict(
+            name=f'{cls}班重点名单',
+            title=f"{meta['grade']} · {meta['exam_name']} · {cls}班临界与导师制抓手名单",
+            subtitle='仅本班学生，供班主任与任课教师精准包干使用',
+            columns=['名单类别', '姓名', '总分', '年级名次', '具体诊断 / 缺口学科'],
+            rows=(
+                [[f"冲{hl['high']['label']}临界", i['name'], i.get('total'), i.get('rank'), f"距线-{i.get('score_gap')}分；{missing(i)}"]
+                 for i in lists.get('borderline_high') or []]
+                + [[f"冲{hl['main']['label']}临界", i['name'], i.get('total'), i.get('rank'), f"距线-{i.get('score_gap')}分；{missing(i)}"]
+                   for i in lists.get('borderline_main') or []]
+                + [['中优层流失预警', i['name'], None, i.get('curr_rank'), f"{i.get('prev_tier')}→{i.get('curr_tier')}，名次退步+{i.get('rank_drop')}"]
+                   for i in lists.get('drop_alerts') or []]
+                + [['导师制名单', i['name'], i.get('total'), i.get('rank'), '薄弱科：' + ('、'.join(i.get('weak') or []) or '—')]
+                   for i in lists.get('mentor_list') or []]
+            ),
+        ),
+    ]
+    wb = Workbook()
+    wb.remove(wb.active)
+    for sheet in sheets:
+        write_table_sheet(
+            wb.create_sheet(sheet['name']), title=sheet['title'], subtitle=sheet['subtitle'],
+            columns=sheet['columns'], rows=sheet['rows'],
+        )
+    return workbook_bytes(wb)
 
 
 def _class_print_html(analysis: dict, brief: dict) -> str:
@@ -458,7 +417,7 @@ def _class_print_html(analysis: dict, brief: dict) -> str:
       <table><thead><tr><th>姓名</th><th class="num">总分</th><th class="num">名次</th><th class="num">分差</th><th>待补学科</th></tr></thead><tbody>{bm_rows}</tbody></table>
     </div>
   </div>
-  <p class="meta" style="margin-top:8px">融侨学迹 · 班主任专属分发版（仅含本班数据） · 数据版本 v{int(meta.get('data_version') or 1)} · {('含 ' + str(int(meta.get('edit_count') or 0)) + ' 处更正') if int(meta.get('edit_count') or 0) > 0 else '原始导入'}</p>
+  <p class="meta" style="margin-top:8px">融侨学迹 · 班主任专属分发版（仅含本班数据） · {esc(version_label(meta))}</p>
 </div>
 </body>
 </html>'''
@@ -543,7 +502,7 @@ def _grade_cell_style(label: str):
 
 def _populate_class_abc_sheet(ws, analysis: dict, cls: str, *, mode: str = 'six', homeroom: str = '') -> None:
     """Populate a single worksheet with a class's desensitized ABC/6-level table sorted by Chinese surname."""
-    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.styles import Alignment, Border, Side
     from openpyxl.utils import get_column_letter
 
     meta = analysis.get('metadata') or {}
@@ -559,9 +518,7 @@ def _populate_class_abc_sheet(ws, analysis: dict, cls: str, *, mode: str = 'six'
 
     ws.sheet_view.showGridLines = False
     ws.append([f"{meta.get('grade', '')} · {meta.get('name', '')} · {cls}班 学生等级表（按姓氏排序）"])
-    ver = int(meta.get('data_version') or 1)
-    ec = int(meta.get('edit_count') or 0)
-    version_tag = f'数据版本 v{ver} · 含 {ec} 处更正' if ec > 0 else f'数据版本 v{ver} · 原始导入'
+    version_tag = version_label(meta)
     sub_parts = [
         f"考试日期：{meta.get('date', '')}",
         f"班主任：{homeroom}" if homeroom else '',
@@ -583,7 +540,7 @@ def _populate_class_abc_sheet(ws, analysis: dict, cls: str, *, mode: str = 'six'
         gmap = s.get(grade_key) or {}
         total_g = str(gmap.get('总分') or '').strip()
         sub_gs = [str(gmap.get(sub) or '').strip() for sub in subjects]
-        ws.append([idx, _safe_excel_cell(s.get('name', '')), total_g or '—', *[g or '—' for g in sub_gs]])
+        ws.append([idx, safe_cell(s.get('name', '')), total_g or '—', *[g or '—' for g in sub_gs]])
         for ci, val in enumerate([total_g, *sub_gs]):
             if val:
                 col_counts[ci][val] = col_counts[ci].get(val, 0) + 1
@@ -605,14 +562,14 @@ def _populate_class_abc_sheet(ws, analysis: dict, cls: str, *, mode: str = 'six'
     summary_end = ws.max_row
 
     # Styling
-    thin = Side(style='thin', color='DCD6E8')
+    thin = Side(style='thin', color=COLORS['border'])
     border = Border(left=thin, right=thin, top=thin, bottom=thin)
     last_col = get_column_letter(len(headers))
     ws.merge_cells(f'A1:{last_col}1')
     ws.merge_cells(f'A2:{last_col}2')
-    ws['A1'].font = Font(name='Microsoft YaHei', size=14, bold=True, color='4F358C')
+    ws['A1'].font = font('title', size=14, bold=True)
     ws['A1'].alignment = Alignment(horizontal='left', vertical='center')
-    ws['A2'].font = Font(name='Microsoft YaHei', size=9.5, color='6D6380')
+    ws['A2'].font = font('muted', size=9.5)
     ws['A2'].alignment = Alignment(horizontal='left', vertical='center')
     ws.row_dimensions[1].height = 24
     ws.row_dimensions[2].height = 18
@@ -620,8 +577,8 @@ def _populate_class_abc_sheet(ws, analysis: dict, cls: str, *, mode: str = 'six'
     ws.row_dimensions[4].height = 23
 
     for cell in ws[4]:
-        cell.fill = PatternFill('solid', fgColor='EDE7F8')
-        cell.font = Font(name='Microsoft YaHei', size=10, bold=True, color='3F2B6B')
+        cell.fill = fill('header_fill')
+        cell.font = font('header_text', bold=True)
         cell.alignment = Alignment(horizontal='center', vertical='center')
         cell.border = border
 
@@ -633,19 +590,19 @@ def _populate_class_abc_sheet(ws, analysis: dict, cls: str, *, mode: str = 'six'
             cell = ws.cell(row=r_idx, column=c_idx)
             cell.border = border
             if c_idx == 1:
-                cell.font = Font(name='Microsoft YaHei', size=9.5, color='6D6380')
+                cell.font = font('muted', size=9.5)
                 cell.alignment = Alignment(horizontal='center', vertical='center')
                 if zebra:
-                    cell.fill = PatternFill('solid', fgColor='FAF8FD')
+                    cell.fill = fill('zebra')
             elif c_idx == 2:
-                cell.font = Font(name='Microsoft YaHei', size=10, bold=True, color='231E33')
+                cell.font = font('strong', bold=True)
                 cell.alignment = Alignment(horizontal='center', vertical='center')
                 if zebra:
-                    cell.fill = PatternFill('solid', fgColor='FAF8FD')
+                    cell.fill = fill('zebra')
             else:
                 bg, fg, is_bold = _grade_cell_style(cell.value)
-                cell.fill = PatternFill('solid', fgColor=bg)
-                cell.font = Font(name='Microsoft YaHei', size=9.5, bold=(is_bold or c_idx == 3), color=fg)
+                cell.fill = fill(bg)
+                cell.font = font(size=9.5, bold=(is_bold or c_idx == 3), color=fg)
                 cell.alignment = Alignment(horizontal='center', vertical='center')
 
     for r_idx in range(summary_start, summary_end + 1):
@@ -654,13 +611,8 @@ def _populate_class_abc_sheet(ws, analysis: dict, cls: str, *, mode: str = 'six'
         for c_idx in range(1, len(headers) + 1):
             cell = ws.cell(row=r_idx, column=c_idx)
             cell.border = border
-            cell.fill = PatternFill('solid', fgColor='EDE7F8' if is_rate_row else 'F8F6FC')
-            cell.font = Font(
-                name='Microsoft YaHei',
-                size=9.5,
-                bold=(is_rate_row or c_idx == 2),
-                color='3F2B6B' if is_rate_row else '493559',
-            )
+            cell.fill = fill('header_fill' if is_rate_row else 'summary_fill')
+            cell.font = font('header_text', size=9.5, bold=(is_rate_row or c_idx == 2))
             cell.alignment = Alignment(horizontal='center', vertical='center')
 
     ws.column_dimensions['A'].width = 6.5
@@ -848,9 +800,7 @@ def _render_standalone_student_card_html(
 ) -> str:
     """Render a self-contained single-student A4 HTML report with ZERO other-student data."""
     esc = html.escape
-    ver = int(meta.get('data_version') or 1)
-    ec = int(meta.get('edit_count') or 0)
-    ver_tag = f'数据版本 v{ver} · 含 {ec} 处更正' if ec > 0 else f'数据版本 v{ver} · 原始导入'
+    ver_tag = version_label(meta)
     mode_tag = '仅等级与相对强弱（零分零名次）' if hide_score else ('仅含本人成绩（已隐藏名次）' if hide_rank else '仅含本人成绩（隐私保护版）')
 
     sub_rows = []
@@ -1046,8 +996,7 @@ def build_student_cards_zip(
             f"考试：{meta.get('grade', '')} · {meta.get('exam_name', '')}（{meta.get('date', '')}）\n"
             f"范围：{class_name + '班' if class_name else '全年级'} · 共 {len(cards)} 名学生\n"
             f"脱敏模式：{mode_desc}\n"
-            f"数据版本：v{meta.get('data_version', 1)}"
-            + (f"（含 {meta.get('edit_count', 0)} 处更正）\n\n" if meta.get('edit_count') else "（原始导入）\n\n")
+            f"{version_label(meta)}\n\n"
             + "使用说明：\n"
             + "1. 每位学生对应一份独立 HTML 文件，不含其他任何同学的数据，可直接点对点微信发给家长或在电脑/手机浏览器打开。\n"
             + "2. 所有图表均已内嵌为矢量 SVG，完全离线可看、支持直接打印或存为 A4 PDF。\n"

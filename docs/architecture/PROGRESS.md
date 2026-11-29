@@ -31,6 +31,8 @@ tests/check.sh --ui            # 另加 5 套浏览器验收（需本机 Chrome 
 | E11 | 前端格式化函数重复：`signed` ×4、`pct`/`pctText` ×5、`option` ×5、`btn` ×3、`fix` ×2 | web/leader-*.js | ✅ 批次 4 |
 | E12 | 测试夹具重复：每个服务测试文件各自起服务器、切数据目录 | tests/*.py | ✅ 批次 6 |
 | E13 | 历史遗留未使用导入、重复字典键 | engine/s3_store/distribution/tests | ✅ 批次 2 |
+| E15 | Excel 外观（字体/色值 ~40 处）、防注入函数 ×2、版本标签 ×5、模板生成器 ×5 分散且样式分叉；模板与解析器无一致性保障 | exporter/distribution/workbook/item_analysis | ✅ 批次 7 |
+| E16 | 前端“数据版本”标签拼接 ×8（措辞不一） | web/*.js | 待办 T-15（受 P-1 约束，仅单行替换） |
 | E14 | 浏览器验收脚本腐化（2/4 在 HEAD 失败；quick 脚本默认端口写死） | tests/*.cjs | ✅ 批次 5 |
 
 ## 任务池（按价值/风险排序）
@@ -49,6 +51,9 @@ tests/check.sh --ui            # 另加 5 套浏览器验收（需本机 Chrome 
 - [x] T-12 前端学期推断 `leader.js inferTerm/TERMS` 与 `workbook.infer_term_from_name` 双实现：加跨语言契约测试
 - [x] T-13 API 差分回放脚本纳入仓库（tests/api_replay.py），作为重构回归基线
 - [x] T-14 修复或下线腐化的浏览器验收脚本
+
+- [x] T-16 Excel 外观、版本标签与导入模板归一（ADR-006）
+- [ ] T-15 前端 `Z.versionLabel(meta)` 取代 8 处拼接
 
 ## 待确认（需要产品决策，不阻塞其他任务）
 
@@ -106,3 +111,10 @@ tests/check.sh --ui            # 另加 5 套浏览器验收（需本机 Chrome 
   以及只为继承存在的 `ScoreEditsBaseTest`。
 - 顺带修复：`test_service`、`test_s3` 原先不恢复 `store.DATA`，可能把后续测试指向已删除的临时目录；
   测试服务改用静默 Handler，输出不再夹杂请求日志。验证：单测 79/79。
+
+### 批次 7 · Excel 外观、版本标签、导入模板（T-16）
+- `exporter.py` 新增色板与样式原语、`write_table_sheet`、`safe_cell`、`version_label`、`IMPORT_TEMPLATES` / `build_import_template`。
+- 删除：`generate_score/teacher/score_edits_template_xlsx`、`workbook.generate_pe_template_xlsx`、
+  `item_analysis.build_item_template_xlsx`、`distribution._safe_excel_cell`、班级包的逐表样式代码、5 处版本标签拼接。
+- 新增 `tests/test_templates.py`（模板 ↔ 解析器往返 7 项）与 `ExcelStyleRules`。
+- 验证：`tests/check.sh --replay --ui` 全部通过（JSON API 逐字一致）。
