@@ -557,8 +557,26 @@
       h = brief.headline;
     const hL = h.high.label,
       mL = h.main.label;
+    const vs = brief.vs_prev;
+    const vsBar = vs?.available
+      ? `<div class="pm-list-item" style="margin-bottom:7px"><b>较上次整体定性（${e(vs.verdict.label)}）：</b>${e(vs.verdict.summary_text)}</div>`
+      : '';
+    const tRows = brief.total_tiers?.rows || [];
+    const tierLine = tRows.length
+      ? `<div class="pm-list-item" style="margin-bottom:7px"><b>总分六档累计上线（本次 / 较上次）：</b>${tRows
+          .map(t => {
+            const isLast = t.cum_pct >= 99.9;
+            const cnt = isLast ? t.count : t.cum_count;
+            const rate = isLast ? t.rate : t.cum_rate;
+            const dVal = isLast ? t.delta_count : t.delta_cum_count;
+            const head = isLast ? `${t.level}(后10%)` : `${t.level}(前${n(t.cum_pct, 0)}%)`;
+            return `${e(head)} ${n(cnt, 0)}人/${pctText(rate)}${dVal != null ? `(${signed(dVal, 0)})` : ''}`;
+          })
+          .join(' ｜ ')}</div>`
+      : '';
     return `<section class="pm-mod pm-avoid">
       <div class="pm-mod-head"><h3>班情核心 KPI 与谈话要点</h3><span>${e(m.exam_name)} · 实考 ${n(h.participants, 0)}/${n(h.registered, 0)} 人 · 中位数 ${n(h.median)} · 标准差 ${n(h.std)} · 后20% ${n(h.bottom20_count, 0)} 人${h.distribution_shape?.label ? ` · ${e(h.distribution_shape.label)}` : ''}</span></div>
+      ${vsBar}${tierLine}
       <div class="pm-kpis">
         <div class="pm-kpi accent-green"><small>${e(hL)}尖优（线 ${n(h.high.cutoff)}）</small><strong>${n(h.high.count, 0)}人 <em>${pctText(h.high.rate)}</em></strong><span>较上次 ${signed(h.high.delta_prev_count, 0)} · 较首考 ${signed(h.high.delta_entry_count, 0)}</span></div>
         <div class="pm-kpi accent-purple"><small>${e(mL)}基本盘（线 ${n(h.main.cutoff)}）</small><strong>${n(h.main.count, 0)}人 <em>${pctText(h.main.rate)}</em></strong><span>较上次 ${signed(h.main.delta_prev_count, 0)} · 较首考 ${signed(h.main.delta_entry_count, 0)}</span></div>
@@ -805,14 +823,23 @@
             })`
         )
         .join('；') || '无';
+    const warnItems = brief.student_warnings?.available ? brief.student_warnings.items || [] : [];
     const drops =
-      (lists.drop_alerts || [])
-        .slice(0, 8)
-        .map(
-          s =>
-            `${s.name}(${s.prev_tier}→${s.curr_tier}${s.biggest_drop_subjects?.[0] ? ',' + s.biggest_drop_subjects[0].subject + '↓' + s.biggest_drop_subjects[0].drop : ''})`
-        )
-        .join('；') || '无';
+      (warnItems.length
+        ? warnItems
+            .slice(0, 10)
+            .map(
+              s =>
+                `[${s.level === 'high' ? '红' : '黄'}]${s.name}(${s.prev_rank ?? '?'}→${s.curr_rank ?? '?'}名,${(s.reasons || []).slice(0, 2).join('/')}${s.drop_subjects?.[0] ? ',' + s.drop_subjects[0].subject + '↓' + s.drop_subjects[0].drop : ''})`
+            )
+            .join('；')
+        : (lists.drop_alerts || [])
+            .slice(0, 8)
+            .map(
+              s =>
+                `${s.name}(${s.prev_tier}→${s.curr_tier}${s.biggest_drop_subjects?.[0] ? ',' + s.biggest_drop_subjects[0].subject + '↓' + s.biggest_drop_subjects[0].drop : ''})`
+            )
+            .join('；')) || '无';
     const pWeak =
       (lists.persistent_weak || [])
         .slice(0, 8)

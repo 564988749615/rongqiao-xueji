@@ -312,13 +312,36 @@
     const bHigh = borderline(brief.action_lists.borderline_high, 6);
     const bMain = borderline(brief.action_lists.borderline_main, 7);
     const drops =
-      (brief.action_lists.drop_alerts || [])
-        .slice(0, 5)
-        .map(
-          s =>
-            `${s.name}(${s.prev_tier}→${s.curr_tier}${s.biggest_drop_subjects?.length ? ',' + s.biggest_drop_subjects.map(d => `${d.subject}退${d.drop}`).join('/') : ''})`
-        )
-        .join('；') || '无';
+      (brief.student_warnings?.available && brief.student_warnings.items?.length
+        ? brief.student_warnings.items
+            .slice(0, 6)
+            .map(
+              s =>
+                `[${s.level === 'high' ? '红' : '黄'}]${s.name}(${s.prev_rank ?? '?'}→${s.curr_rank ?? '?'}名,${(s.reasons || []).slice(0, 2).join('/')}${s.drop_subjects?.length ? ',' + s.drop_subjects.map(d => `${d.subject}↓${d.drop}`).join('/') : ''})`
+            )
+            .join('；')
+        : (brief.action_lists.drop_alerts || [])
+            .slice(0, 5)
+            .map(
+              s =>
+                `${s.name}(${s.prev_tier}→${s.curr_tier}${s.biggest_drop_subjects?.length ? ',' + s.biggest_drop_subjects.map(d => `${d.subject}退${d.drop}`).join('/') : ''})`
+            )
+            .join('；')) || '无';
+    const vs = brief.vs_prev;
+    const vsBanner = vs?.available
+      ? `<div class="card-verdict is-${e(vs.verdict.tone)}"><strong>${e(vs.verdict.label)}</strong><span>${e(vs.verdict.summary_text)}</span></div>`
+      : '';
+    const tRows = brief.total_tiers?.rows || [];
+    const tierStrip = tRows.length
+      ? `<div class="card-tiers">${tRows
+          .map(t => {
+            const isLast = t.cum_pct >= 99.9;
+            const dVal = isLast ? t.delta_count : t.delta_cum_count;
+            const dCls = dVal == null || dVal === 0 ? 'p-muted' : (t.is_tail ? dVal < 0 : dVal > 0) ? 'p-pos' : 'p-neg';
+            return `<div><small>${e(t.level)} · ${isLast ? '后10%本档' : `累计前${n(t.cum_pct, 0)}%`}</small><b>${n(isLast ? t.count : t.cum_count, 0)}人 <em>${pctText(isLast ? t.rate : t.cum_rate)}</em></b><span>${t.cutoff != null && !isLast ? `线${n(t.cutoff, 1)} · ` : ''}${dVal != null ? `<i class="${dCls}">较上次${signed(dVal, 0)}</i>` : `本档${n(t.count, 0)}人`}</span></div>`;
+          })
+          .join('')}</div>`
+      : '';
     const pWeak =
       (brief.action_lists.persistent_weak || [])
         .slice(0, 5)
@@ -349,6 +372,8 @@
         </div>
       </div>
 
+      ${vsBanner}
+      ${tierStrip}
       <div class="card-points">
         <div class="card-points-title">班情会核心谈话要点</div>
         <ol>${h.talking_points.map(p => `<li>${e(p)}</li>`).join('')}</ol>
@@ -435,6 +460,19 @@
       .card-kpis b em{font-style:normal;font-size:10px;font-weight:600;color:var(--primary-dark);margin-left:3px}
       .card-kpis span{display:block;font-size:9px;color:var(--print-placeholder-1)}
       .card-points{background:var(--surface-tint);border:1px solid var(--tpl-group-row);border-left:3.5px solid var(--primary);border-radius:5px;padding:6px 10px;margin-bottom:8px;font-size:10.5px;break-inside:avoid}
+      .card-verdict{display:flex;align-items:baseline;gap:8px;padding:5px 9px;border-radius:5px;border:1px solid var(--tpl-group-row);background:var(--surface-subtle);margin-bottom:7px;font-size:10.5px;break-inside:avoid}
+      .card-verdict strong{white-space:nowrap;font-weight:700}
+      .card-verdict.is-good{background:var(--tier-a2-bg);border-color:var(--good-border);color:var(--good)}
+      .card-verdict.is-warn{background:var(--warn-bg);border-color:var(--warn-border);color:var(--warn)}
+      .card-verdict.is-alert{background:var(--danger-bg);border-color:var(--danger-border);color:var(--danger)}
+      .card-verdict span{color:var(--control-dark-hover)}
+      .card-tiers{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin-bottom:7px;break-inside:avoid}
+      .card-tiers>div{border:1px solid var(--tpl-group-row);border-radius:4px;padding:3.5px 6px;background:var(--surface-subtle)}
+      .card-tiers small{display:block;font-size:8.5px;color:var(--print-muted-1);font-weight:600}
+      .card-tiers b{display:block;font-size:11.5px;color:var(--control-dark-hover);line-height:1.25}
+      .card-tiers b em{font-style:normal;font-size:9px;font-weight:600;color:var(--primary-dark);margin-left:2px}
+      .card-tiers span{display:block;font-size:8.5px;color:var(--print-placeholder-1)}
+      .card-tiers i{font-style:normal}
       .card-points-title{font-weight:700;color:var(--primary-dark);margin-bottom:2px;font-size:10.5px}
       .card-points ol{margin:0;padding-left:16px}
       .card-points li{margin:1.5px 0;line-height:1.45}
@@ -512,6 +550,8 @@
     const cutoffMain = h.main?.cutoff;
     const gradeMean = h.grade_mean;
     const targetPct = Math.round((m.main_ratio || 0.4) * 100);
+    const qDeltas = brief.vs_prev?.available ? brief.vs_prev.queue_deltas || {} : {};
+    const hasDeltas = Object.keys(qDeltas).length > 0;
     const studentsByClass = new Map();
     if (ana?.students) {
       ana.students.forEach(s => {
@@ -535,23 +575,399 @@
           rate = Number(((100 * hit) / count).toFixed(1));
         }
         const mean = cs?.mean ?? (cls === m.class ? h.mean : null);
+        const qd = qDeltas[cls];
+        const dRate = qd?.delta_main_rate;
         const isAlert =
-          (rate != null && rate < targetPct - 8) || (mean != null && gradeMean != null && mean < gradeMean - 15);
-        const isLead = rate != null && rate >= targetPct + 12;
+          qd?.trend === 'down' ||
+          (rate != null && rate < targetPct - 8) ||
+          (mean != null && gradeMean != null && mean < gradeMean - 15);
+        const isLead = qd?.trend === 'up' || (rate != null && rate >= targetPct + 12);
         const active = cls === m.class;
         const barPct = rate != null ? Math.max(4, Math.min(100, rate)) : 0;
         const dotCls = isAlert ? 'is-warn' : isLead ? 'is-lead' : '';
-        const dotTitle = isAlert ? '达标偏低需关注' : isLead ? '达标领先' : '达标常规';
+        const dotTitle =
+          qd?.trend === 'down'
+            ? '较上次下滑需关注'
+            : qd?.trend === 'up'
+              ? '较上次明显进步'
+              : isAlert
+                ? '达标偏低需关注'
+                : isLead
+                  ? '达标领先'
+                  : '达标常规';
+        const deltaHtml =
+          dRate != null
+            ? `<span class="bq-delta ${dRate > 0 ? 'delta-positive' : dRate < 0 ? 'delta-negative' : 'muted'}">${signed(dRate, 1)}%</span>`
+            : '';
         return `<button type="button" class="bq-item${active ? ' is-active' : ''}" data-action="brief-select-class" data-class="${e(cls)}" aria-current="${active ? 'true' : 'false'}" title="${e(cls)}班 · ${dotTitle}">
-        <div class="bq-row"><strong>${e(cls)}班</strong><span class="bq-meta"><span class="bq-rate">${rate != null ? `${fix(rate, 1)}%` : '—'}</span><i class="bq-dot ${dotCls}" aria-hidden="true"></i></span></div>
+        <div class="bq-row"><strong>${e(cls)}班</strong><span class="bq-meta"><span class="bq-rate">${rate != null ? `${fix(rate, 1)}%` : '—'}</span>${deltaHtml}<i class="bq-dot ${dotCls}" aria-hidden="true"></i></span></div>
         <div class="bq-bar"><span style="width:${barPct}%"></span></div>
       </button>`;
       })
       .join('');
     return `<aside class="brief-queue" aria-label="班级队列">
-      <div class="bq-head"><span>班级队列</span><small>${m.classes.length} 班 · 前${targetPct}%占比</small></div>
+      <div class="bq-head"><span>班级队列</span><small>${m.classes.length} 班 · ${hasDeltas ? `前${targetPct}%及较上次` : `前${targetPct}%占比`}</small></div>
       <div class="bq-list">${items}</div>
     </aside>`;
+  }
+
+  function deltaToneClass(val, invert = false) {
+    if (val == null || val === 0) return 'muted';
+    const good = invert ? val < 0 : val > 0;
+    return good ? 'delta-positive' : 'delta-negative';
+  }
+
+  function buildVsPrevHTML(brief) {
+    const vs = brief.vs_prev;
+    if (!vs) return '';
+    if (!vs.available) {
+      return `<div class="vs-prev-empty">${e(vs.reason || '当前仅 1 场考试，导入更多同年级考试后将自动对比较上次变化。')}</div>`;
+    }
+    const v = vs.verdict;
+    const opts = brief.student_comparison?.compare_options || [];
+    const baseExam = vs.compare_exam;
+    const w = brief.student_warnings || {};
+    const icon =
+      v.code === 'strong_up'
+        ? '▲'
+        : v.code === 'up'
+          ? '↗'
+          : v.code === 'strong_down'
+            ? '▼'
+            : v.code === 'down'
+              ? '↘'
+              : v.code === 'mixed'
+                ? '⇅'
+                : '●';
+    const rankText =
+      vs.mean.class_rank_curr && vs.mean.class_rank_prev
+        ? `班均第${vs.mean.class_rank_prev}→第${vs.mean.class_rank_curr}名`
+        : vs.mean.class_rank_curr
+          ? `班均第${vs.mean.class_rank_curr}/${vs.mean.class_rank_total}名`
+          : '';
+    const stuSummary = vs.students.matched_count
+      ? `进步 ${vs.students.improved_count} · 退步 ${vs.students.declined_count}`
+      : '无个人匹配';
+    const stuSub = w.available
+      ? `重点预警 ${w.high_count || 0} 人 · 关注 ${w.warn_count || 0} 人`
+      : '导入实名/学号后自动统计';
+    const subChips = (list, cls) =>
+      list
+        .map(
+          s =>
+            `<span class="vs-sub-chip ${cls}">${e(s.subject)} ${signed(s.delta_mean_diff, 1, '分')}${s.delta_main_count ? ` / ${signed(s.delta_main_count, 0, '人')}` : ''}</span>`
+        )
+        .join('');
+    const hasSubMovers = (vs.rising_subjects || []).length || (vs.falling_subjects || []).length;
+    return `<section class="vs-prev-panel is-${e(v.tone)}" aria-label="较上次整体变化">
+      <div class="vs-prev-head">
+        <div class="vs-prev-verdict">
+          <span class="vs-verdict-pill is-${e(v.tone)}">${icon} ${e(v.label)}</span>
+          <p class="vs-verdict-summary">${e(v.summary_text)}</p>
+        </div>
+        <div class="vs-prev-controls">
+          ${
+            opts.length
+              ? `<label class="vs-compare-label">对比
+            <select id="brief-compare-exam-top" aria-label="总览对比基准考试">${opts
+              .map(
+                o =>
+                  `<option value="${e(o.id)}"${baseExam && baseExam.id === o.id ? ' selected' : ''}>${e(o.name)}${o.is_prev ? '（上一次）' : ''}</option>`
+              )
+              .join('')}</select>
+          </label>`
+              : ''
+          }
+          ${w.available && w.total ? `<button type="button" class="btn secondary small" data-action="brief-scroll-warnings">看预警名单 (${w.total}) ↓</button>` : ''}
+        </div>
+      </div>
+      <div class="vs-metrics-grid">
+        <div class="vs-metric-cell">
+          <span class="bk-label">${e(vs.high.label)}尖优变化</span>
+          <strong class="vs-metric-val ${deltaToneClass(vs.high.delta_count)}">${signed(vs.high.delta_count, 0, '人')}<em>${signed(vs.high.delta_rate, 1, '%')}</em></strong>
+          <span class="bk-sub">${n(vs.high.prev_count, 0)}人 (${pctText(vs.high.prev_rate)}) → ${n(vs.high.curr_count, 0)}人 (${pctText(vs.high.curr_rate)})</span>
+        </div>
+        <div class="vs-metric-cell">
+          <span class="bk-label">${e(vs.main.label)}基本盘变化</span>
+          <strong class="vs-metric-val ${deltaToneClass(vs.main.delta_count)}">${signed(vs.main.delta_count, 0, '人')}<em>${signed(vs.main.delta_rate, 1, '%')}</em></strong>
+          <span class="bk-sub">${n(vs.main.prev_count, 0)}人 (${pctText(vs.main.prev_rate)}) → ${n(vs.main.curr_count, 0)}人 (${pctText(vs.main.curr_rate)})</span>
+        </div>
+        <div class="vs-metric-cell">
+          <span class="bk-label">总分离均差变化（排难度）</span>
+          <strong class="vs-metric-val ${deltaToneClass(vs.mean.delta_mean_diff)}">${signed(vs.mean.delta_mean_diff, 1, '分')}</strong>
+          <span class="bk-sub">${signed(vs.mean.prev_mean_diff, 1)} → ${signed(vs.mean.curr_mean_diff, 1)}${rankText ? ` · ${e(rankText)}` : ''}</span>
+        </div>
+        <div class="vs-metric-cell">
+          <span class="bk-label">后20%尾部人数变化</span>
+          <strong class="vs-metric-val ${deltaToneClass(vs.bottom20.delta_count, true)}">${signed(vs.bottom20.delta_count, 0, '人')}<em>${signed(vs.bottom20.delta_rate, 1, '%')}</em></strong>
+          <span class="bk-sub">${n(vs.bottom20.prev_count, 0)}人 → ${n(vs.bottom20.curr_count, 0)}人（减少为好）</span>
+        </div>
+        <div class="vs-metric-cell">
+          <span class="bk-label">全班进退与预警</span>
+          <strong class="vs-metric-val vs-metric-text">${e(stuSummary)}</strong>
+          <span class="bk-sub">${e(stuSub)}</span>
+        </div>
+      </div>
+      ${
+        hasSubMovers
+          ? `<div class="vs-subject-strip">
+        ${vs.rising_subjects.length ? `<div class="vs-sub-group"><small>拉升学科</small>${subChips(vs.rising_subjects, 'is-good')}</div>` : ''}
+        ${vs.falling_subjects.length ? `<div class="vs-sub-group"><small>下滑学科</small>${subChips(vs.falling_subjects, 'is-danger')}</div>` : ''}
+      </div>`
+          : ''
+      }
+    </section>`;
+  }
+
+  function tierToneClass(idx) {
+    return ['tier-a1', 'tier-a2', 'tier-b1', 'tier-b2', 'tier-c1', 'tier-c2'][idx] || 'tier-c2';
+  }
+
+  function buildTotalTiersHTML(brief) {
+    const tt = brief.total_tiers;
+    const rows = tt?.rows || [];
+    if (!rows.length) return '';
+    const hasPrev = Boolean(tt.has_prev);
+    const baseName = tt.compare_exam?.name || '上一次';
+    const tr = tt.transitions || {};
+    const ratioLabel = rows.map(r => `${r.level} ${n(r.cum_pct, 0)}%`).join(' · ');
+
+    const stackedRow = (label, rateKey) =>
+      `<div class="tiers-bar-row"><span class="tiers-bar-label">${e(label)}</span><div class="lvl-stacked-bar">${rows
+        .map((r, i) => {
+          const w = Math.max(0, Number(r[rateKey] || 0));
+          if (!w) return '';
+          return `<span class="lvl-seg ${tierToneClass(i)}" style="width:${w}%" title="${e(r.level)}（前${n(r.cum_pct, 0)}%）：${n(r[rateKey === 'prev_rate' ? 'prev_count' : 'count'], 0)}人 (${pctText(r[rateKey])})">${w >= 8 ? `${e(r.level)} ${n(w, 0)}%` : ''}</span>`;
+        })
+        .join('')}</div></div>`;
+
+    const trHTML = rows
+      .map((r, i) => {
+        const isLast = r.cum_pct >= 99.9;
+        const benchText = isLast ? `后${n(r.expected_rate, 0)}%` : `前${n(r.cum_pct, 0)}%`;
+        const cumTargetText = isLast ? '全员 (100%)' : `累计前${n(r.cum_pct, 0)}%`;
+        const cutoffText = isLast || r.cutoff == null ? '—' : `${n(r.cutoff, 1)}分`;
+        const rateDiffCls = deltaToneClass(r.rate_diff, r.is_tail);
+        const deltaCell = hasPrev
+          ? `<td class="number"><span class="${deltaToneClass(r.delta_count, r.is_tail)}">${signed(r.delta_count, 0, '人')}</span> <small class="${deltaToneClass(r.delta_rate, r.is_tail)}">(${signed(r.delta_rate, 1, '%')})</small></td>`
+          : '';
+        const cumDiffCls = isLast ? 'muted' : deltaToneClass(r.cum_rate_diff);
+        const cumDeltaCell = hasPrev
+          ? `<td class="number">${isLast ? '<span class="muted">—</span>' : `<span class="${deltaToneClass(r.delta_cum_count)}">${signed(r.delta_cum_count, 0, '人')}</span> <small class="${deltaToneClass(r.delta_cum_rate)}">(${signed(r.delta_cum_rate, 1, '%')})</small>`}</td>`
+          : '';
+        return `<tr>
+          <td><span class="lvl-badge ${tierToneClass(i)}">${e(r.level)}</span></td>
+          <td class="number">${e(benchText)} <small class="muted">(段${n(r.expected_rate, 0)}%)</small></td>
+          <td class="number">${e(cutoffText)}</td>
+          <td class="number"><strong>${n(r.count, 0)}</strong>人 · ${pctText(r.rate)} <small class="${rateDiffCls}">(${signed(r.rate_diff, 1, '%')})</small></td>
+          ${deltaCell}
+          <td class="number"><strong>${n(r.cum_count, 0)}</strong>人 · <strong>${pctText(r.cum_rate)}</strong>${!isLast ? ` <small class="${cumDiffCls}">(${signed(r.cum_rate_diff, 1, '%')})</small>` : ''}</td>
+          ${cumDeltaCell}
+          <td class="muted small-text">${e(cumTargetText)}</td>
+        </tr>`;
+      })
+      .join('');
+
+    const flowFoot = tr.available
+      ? `<div class="tiers-flow-foot">
+          <div class="lvl-flow-counts">
+            <span class="badge success">较「${e(baseName)}」升档 ${n(tr.up_count, 0)} 人</span>
+            <span class="badge">守档 ${n(tr.same_count, 0)} 人</span>
+            <span class="badge ${tr.down_count >= 5 ? 'danger' : 'warning'}">降档 ${n(tr.down_count, 0)} 人</span>
+          </div>
+          ${
+            (tr.top_flows || []).length
+              ? `<div class="lvl-flow-chips">${tr.top_flows
+                  .slice(0, 5)
+                  .map(f => `<span class="warn-reason-chip">${e(f.flow)}：<b>${n(f.count, 0)}人</b></span>`)
+                  .join('')}</div>`
+              : ''
+          }
+        </div>`
+      : '';
+
+    return `<div class="brief-block brief-tiers-block">
+      <div class="brief-block-head">
+        <div>
+          <h3>总分六档比例与较上次对比</h3>
+          <p>按学校等级比例（${e(ratioLabel)}）统计本班总分本档与累计上线情况 · 括号内为较年级基准比例差</p>
+        </div>
+        ${btn('调整等级比例', 'rules', '', 'quiet small')}
+      </div>
+      <div class="tiers-dual-bars">
+        ${stackedRow('本次', 'rate')}
+        ${hasPrev ? stackedRow(`上次 · ${baseName.slice(0, 8)}`, 'prev_rate') : ''}
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th>总分等级</th>
+            <th class="number">年级比例</th>
+            <th class="number">本次分数线</th>
+            <th class="number">本档人数 / 占比 (较基准)</th>
+            ${hasPrev ? '<th class="number">本档较上次</th>' : ''}
+            <th class="number">累计上线人数 / 占比 (较基准)</th>
+            ${hasPrev ? '<th class="number">累计较上次</th>' : ''}
+            <th>累计口径</th>
+          </tr></thead>
+          <tbody>${trHTML}</tbody>
+        </table>
+      </div>
+      ${flowFoot}
+    </div>`;
+  }
+
+  function warningListTable(brief, filterLevel = 'all') {
+    const w = brief?.student_warnings || {};
+    const items = (w.items || []).filter(x => filterLevel === 'all' || x.level === filterLevel);
+    const baseName = w.compare_exam ? `${w.compare_exam.name}（${w.compare_exam.date}）` : '上一场考试';
+    return {
+      title: `${brief.meta.class}班 · 学生学业预警名单`,
+      columns: [
+        '预警等级',
+        '姓名',
+        '总分档位变化',
+        '上次名次',
+        '本次名次',
+        '退步名次',
+        '预警原因',
+        '骤降学科',
+        '跟进建议',
+      ],
+      rows: items.map(s => [
+        s.level_label,
+        s.name,
+        s.prev_level && s.curr_level ? `${s.prev_level}→${s.curr_level}` : s.curr_level || '—',
+        s.prev_rank,
+        s.curr_rank,
+        s.rank_drop > 0 ? `↓${s.rank_drop}` : '0',
+        (s.reasons || []).join('、'),
+        (s.drop_subjects || []).map(d => `${d.subject}↓${d.drop}名`).join('、') || '—',
+        s.action_hint || '',
+      ]),
+      note: `${brief.meta.grade} · ${brief.meta.exam_name} · ${brief.meta.class}班 · 对比基准：${baseName}`,
+    };
+  }
+
+  function buildStudentWarningsHTML(brief, state) {
+    const w = brief.student_warnings;
+    if (!w) return '';
+    if (!w.available) {
+      return `<div class="brief-block brief-warnings-block" id="brief-warnings-panel">
+        <div class="brief-block-head"><div><h3>本班学生预警名单</h3><p>${e(w.reason)}</p></div></div>
+      </div>`;
+    }
+    const filter = state.briefWarnFilter || 'all';
+    const expanded = Boolean(state.briefWarnExpand);
+    const allItems = w.items || [];
+    const filtered = allItems.filter(x => filter === 'all' || x.level === filter);
+    const shown = expanded ? filtered : filtered.slice(0, 10);
+    const baseName = w.compare_exam?.name || '上一场考试';
+    const rowsHTML = shown
+      .map(s => {
+        const badgeCls = s.level === 'high' ? 'danger' : 'warning';
+        const reasonsHTML = (s.reasons || []).map(r => `<span class="warn-reason-chip">${e(r)}</span>`).join('');
+        const subHTML =
+          (s.drop_subjects || [])
+            .map(d => `<span class="warn-sub-drop">${e(d.subject)}↓${n(d.drop, 0)}</span>`)
+            .join(' ') || '<span class="muted">—</span>';
+        const rankDelta = s.rank_drop > 0 ? `↓${n(s.rank_drop, 0)}名` : '—';
+        const tierList = (brief.total_tiers?.rows || []).map(x => x.level);
+        const lvlCell =
+          s.prev_level && s.curr_level && s.prev_level !== s.curr_level
+            ? `<span class="lvl-badge ${tierToneClass(tierList.indexOf(s.prev_level))}">${e(s.prev_level)}</span> → <span class="lvl-badge ${tierToneClass(tierList.indexOf(s.curr_level))}">${e(s.curr_level)}</span>`
+            : s.curr_level
+              ? `<span class="lvl-badge ${tierToneClass(tierList.indexOf(s.curr_level))}">${e(s.curr_level)}</span>`
+              : '<span class="muted">—</span>';
+        return `<tr>
+          <td><span class="badge ${badgeCls}">${e(s.level_label)}</span></td>
+          <td><button type="button" class="table-action" data-action="open-student-profile" data-grade="${e(brief.meta.grade)}" data-student-id="${e(s.id)}" data-name="${e(s.name)}" data-class="${e(brief.meta.class)}">${e(s.name)}</button></td>
+          <td>${lvlCell}</td>
+          <td class="number">${n(s.prev_rank, 0)} → <strong>${n(s.curr_rank, 0)}</strong></td>
+          <td class="number delta-negative">${rankDelta}</td>
+          <td class="warn-reasons-cell">${reasonsHTML}</td>
+          <td>${subHTML}</td>
+          <td class="warn-hint-cell">${e(s.action_hint || '')}</td>
+        </tr>`;
+      })
+      .join('');
+
+    const bodyHTML = !allItems.length
+      ? `<div class="vs-prev-ok">较「${e(baseName)}」，本班暂无总分降档、掉线、连续下滑或大幅退步（≥${w.thresholds?.moderate_drop || 25}名）学生，整体走势稳健。</div>`
+      : !filtered.length
+        ? '<p class="muted">当前预警级别下暂无学生。</p>'
+        : `<div class="table-wrap"><table>
+            <thead><tr><th>级别</th><th>姓名</th><th>总分档位</th><th class="number">上次 → 本次名次</th><th class="number">名次变化</th><th>触发预警原因</th><th>骤降学科</th><th>建议跟进</th></tr></thead>
+            <tbody>${rowsHTML}</tbody>
+          </table></div>
+          ${filtered.length > 10 ? `<div class="warn-expand-row"><button type="button" class="text-button" data-action="brief-warn-toggle">${expanded ? '收起至前 10 名 ↑' : `展开全部 ${filtered.length} 名预警学生 ↓`}</button></div>` : ''}`;
+
+    return `<div class="brief-block brief-warnings-block" id="brief-warnings-panel">
+      <div class="brief-block-head">
+        <div>
+          <h3>本班学生预警名单 ${w.high_count ? `<span class="badge danger">红色重点 ${w.high_count}</span>` : ''} ${w.warn_count ? `<span class="badge warning">黄色关注 ${w.warn_count}</span>` : ''}</h3>
+          <p>对比「${e(baseName)}」自动识别掉线、大幅退步（红≥${w.thresholds?.severe_drop || 50}名 / 黄≥${w.thresholds?.moderate_drop || 25}名）、连续下滑与新跌入后20%学生 · 点击姓名可直查个人成长档案</p>
+        </div>
+        <div class="panel-heading-actions">
+          ${
+            allItems.length
+              ? `<div class="seg-pills" role="group" aria-label="预警级别筛选">
+            <button type="button" class="${filter === 'all' ? 'active' : ''}" data-action="brief-warn-filter" data-level="all">全部 (${w.total})</button>
+            <button type="button" class="${filter === 'high' ? 'active' : ''}" data-action="brief-warn-filter" data-level="high">红色重点 (${w.high_count})</button>
+            <button type="button" class="${filter === 'warn' ? 'active' : ''}" data-action="brief-warn-filter" data-level="warn">黄色关注 (${w.warn_count})</button>
+          </div>
+          ${btn('复制预警', 'copy-brief-warnings', '', 'secondary small')}
+          ${btn('导出 CSV', 'download-brief-warnings-csv', '', 'secondary small')}`
+              : ''
+          }
+          ${btn('全班对比 →', 'brief-section', 'data-section="students"', 'quiet small')}
+        </div>
+      </div>
+      ${bodyHTML}
+    </div>`;
+  }
+
+  function buildSubjectTableHTML(brief, h) {
+    const m = brief.meta;
+    const hasPrev = Boolean(brief.vs_prev?.available);
+    const sigDotClass = t =>
+      t === 'good' ? 'is-good' : t === 'alert' ? 'is-danger' : t === 'warn' ? 'is-warn' : 'is-flat';
+    const subjectRows = brief.subject_diagnosis
+      .map(s => {
+        const others = (s.same_teacher_other_classes || [])
+          .map(o => `<span class="brief-other-inline">${e(o.class)}班 均${n(o.mean)} / ${pctText(o.main_rate)}</span>`)
+          .join(' · ');
+        const prevCell = hasPrev
+          ? `<td class="number">${
+              s.delta_prev_mean_diff != null
+                ? `<span class="${deltaToneClass(s.delta_prev_mean_diff)}">${signed(s.delta_prev_mean_diff, 1)}分</span> <small class="${deltaToneClass(s.delta_prev_main_count)}">(${signed(s.delta_prev_main_count, 0)}人)</small>`
+                : '<span class="muted">—</span>'
+            }</td>`
+          : '';
+        return `<tr>
+        <td><strong>${e(s.subject)}</strong></td>
+        <td>${e(s.teacher || '—')}${s.teacher_changed ? `<span class="quiet-flag is-warn" title="上次：${e(s.prev_teacher)}">换师</span>` : ''}</td>
+        <td class="number">${n(s.mean)} <small class="${s.mean_diff > 0 ? 'delta-positive' : s.mean_diff < 0 ? 'delta-negative' : 'muted'}">(${signed(s.mean_diff, 1)})</small></td>
+        ${prevCell}
+        <td class="number">${n(s.high.achievers, 0)} / ${n(s.high.concentrated, 0)} <small class="${s.high.gap > 0 ? 'delta-positive' : s.high.gap < 0 ? 'delta-negative' : 'muted'}">(${signed(s.high.gap, 0)})</small></td>
+        <td class="number">${n(s.main.achievers, 0)} / ${n(s.main.concentrated, 0)} <small class="${s.main.gap > 0 ? 'delta-positive' : s.main.gap < 0 ? 'delta-negative' : 'muted'}">(${signed(s.main.gap, 0)})</small></td>
+        <td><span class="sig-label"><i class="sig-dot ${sigDotClass(s.mismatch_tone)}"></i>${e(s.mismatch_label)}</span></td>
+        <td class="brief-other-cell">${others || '<span class="muted">—</span>'}</td>
+      </tr>`;
+      })
+      .join('');
+    return `<div class="brief-block">
+        <div class="brief-block-head">
+          <div><h3>分学科双线数据与同师对比</h3><p>达标/集中括号内为贡献差（单科达标 − 总分达标）${hasPrev ? '；较上次列为离均差变化（排难度）与基本盘达标人数增减' : ''}，同师另班便于横向研判</p></div>
+          ${!m.homeroom && !brief.subject_diagnosis.some(s => s.teacher) ? btn('导入任课教师表', 'open-teachers', '', 'secondary small') : ''}
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>学科</th><th>任课教师</th><th class="number">均分（离均差）</th>${hasPrev ? `<th class="number">较上次(离均/达标)</th>` : ''}<th class="number" title="贡献差 = 该科达标人数 − 总分达标人数">${e(h.high.label)} 达标/集中(差)</th><th class="number" title="贡献差 = 该科达标人数 − 总分达标人数">${e(h.main.label)} 达标/集中(差)</th><th>双线诊断</th><th>同师另班对照</th></tr></thead>
+            <tbody>${subjectRows}</tbody>
+          </table>
+        </div>
+      </div>`;
   }
 
   function buildSubjectDivergingHTML(brief, state) {
@@ -596,25 +1012,6 @@
       h = brief.headline;
     const hPct = Math.round(m.high_ratio * 100),
       mPct = Math.round(m.main_ratio * 100);
-    const sigDotClass = t =>
-      t === 'good' ? 'is-good' : t === 'alert' ? 'is-danger' : t === 'warn' ? 'is-warn' : 'is-flat';
-
-    const subjectRows = brief.subject_diagnosis
-      .map(s => {
-        const others = (s.same_teacher_other_classes || [])
-          .map(o => `<span class="brief-other-inline">${e(o.class)}班 均${n(o.mean)} / ${pctText(o.main_rate)}</span>`)
-          .join(' · ');
-        return `<tr>
-        <td><strong>${e(s.subject)}</strong></td>
-        <td>${e(s.teacher || '—')}${s.teacher_changed ? `<span class="quiet-flag is-warn" title="上次：${e(s.prev_teacher)}">换师</span>` : ''}</td>
-        <td class="number">${n(s.mean)} <small class="${s.mean_diff > 0 ? 'delta-positive' : s.mean_diff < 0 ? 'delta-negative' : 'muted'}">(${signed(s.mean_diff, 1)})</small></td>
-        <td class="number">${n(s.high.achievers, 0)} / ${n(s.high.concentrated, 0)} <small class="${s.high.gap > 0 ? 'delta-positive' : s.high.gap < 0 ? 'delta-negative' : 'muted'}">(${signed(s.high.gap, 0)})</small></td>
-        <td class="number">${n(s.main.achievers, 0)} / ${n(s.main.concentrated, 0)} <small class="${s.main.gap > 0 ? 'delta-positive' : s.main.gap < 0 ? 'delta-negative' : 'muted'}">(${signed(s.main.gap, 0)})</small></td>
-        <td><span class="sig-label"><i class="sig-dot ${sigDotClass(s.mismatch_tone)}"></i>${e(s.mismatch_label)}</span></td>
-        <td class="brief-other-cell">${others || '<span class="muted">—</span>'}</td>
-      </tr>`;
-      })
-      .join('');
 
     const flow = brief.flow;
     const flowHTML = flow.available
@@ -633,10 +1030,10 @@
           ? template1HTML(brief, 'teacher')
           : template2HTML(brief, tpl2Ratio);
 
-    const highChoices = [...new Set([10, 15, 20, 25, 30, Number((m.high_ratio * 100).toFixed(1))])].sort(
+    const highChoices = [...new Set([10, 15, 18, 20, 25, 30, Number((m.high_ratio * 100).toFixed(1))])].sort(
       (a, b) => a - b
     );
-    const mainChoices = [...new Set([30, 35, 40, 45, 50, 60, Number((m.main_ratio * 100).toFixed(1))])].sort(
+    const mainChoices = [...new Set([30, 35, 40, 45, 50, 55, 60, Number((m.main_ratio * 100).toFixed(1))])].sort(
       (a, b) => a - b
     );
     const clsIdx = m.classes.indexOf(m.class);
@@ -645,8 +1042,13 @@
     const section = state.briefSection || 'overview';
     const compCount = (brief.student_comparison?.rows || []).length;
     const slideCount = brief.level_profile?.counts?.slide || 0;
+    const warnTotal = brief.student_warnings?.available ? brief.student_warnings.total || 0 : 0;
 
     const overviewHTML = `
+      ${buildVsPrevHTML(brief)}
+
+      ${buildTotalTiersHTML(brief)}
+
       <div class="brief-kpi-strip" role="region" aria-label="核心指标">
         <div class="bk-cell">
           <span class="bk-label">${e(h.high.label)}尖优 · 线 ${n(h.high.cutoff)}分</span>
@@ -681,20 +1083,11 @@
         <ol class="anchor-list">${h.talking_points.map(p => `<li>${e(p)}</li>`).join('')}</ol>
       </div>
 
+      ${buildStudentWarningsHTML(brief, state)}
+
       ${buildSubjectDivergingHTML(brief, state)}
 
-      <div class="brief-block">
-        <div class="brief-block-head">
-          <div><h3>分学科双线数据与同师对比</h3><p>达标/集中括号内为贡献差（单科达标 − 总分达标），同师另班便于横向研判</p></div>
-          ${!m.homeroom && !brief.subject_diagnosis.some(s => s.teacher) ? btn('导入任课教师表', 'open-teachers', '', 'secondary small') : ''}
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>学科</th><th>任课教师</th><th class="number">均分（离均差）</th><th class="number" title="贡献差 = 该科达标人数 − 总分达标人数">${e(h.high.label)} 达标/集中(差)</th><th class="number" title="贡献差 = 该科达标人数 − 总分达标人数">${e(h.main.label)} 达标/集中(差)</th><th>双线诊断</th><th>同师另班对照</th></tr></thead>
-            <tbody>${subjectRows}</tbody>
-          </table>
-        </div>
-      </div>
+      ${buildSubjectTableHTML(brief, h)}
 
       <div class="brief-split-row">
         <div class="brief-block">
@@ -786,7 +1179,7 @@
             </div>
           </div>
           <div class="brief-stage-tabs" role="tablist" aria-label="班情分析视图切换">
-            <button type="button" role="tab" aria-selected="${section === 'overview'}" data-action="brief-section" data-section="overview" class="${section === 'overview' ? 'active' : ''}">班情总览</button>
+            <button type="button" role="tab" aria-selected="${section === 'overview'}" data-action="brief-section" data-section="overview" class="${section === 'overview' ? 'active' : ''}">班情总览${warnTotal ? `<em class="is-danger">预警 ${warnTotal}</em>` : ''}</button>
             <button type="button" role="tab" aria-selected="${section === 'students'}" data-action="brief-section" data-section="students" class="${section === 'students' ? 'active' : ''}">学生对比与名单<em>${compCount}</em></button>
             <button type="button" role="tab" aria-selected="${section === 'levels'}" data-action="brief-section" data-section="levels" class="${section === 'levels' ? 'active' : ''}">等级与 ABC${slideCount ? `<em class="is-warn">预警 ${slideCount}</em>` : ''}</button>
             <button type="button" role="tab" aria-selected="${section === 'templates'}" data-action="brief-section" data-section="templates" class="${section === 'templates' ? 'active' : ''}">传统打印预览</button>
@@ -912,6 +1305,7 @@
   window.LeaderBrief = {
     renderBriefView,
     actionListTable,
+    warningListTable,
     printBriefs,
     teachersDrawerHTML,
     batchPrintDrawerHTML,

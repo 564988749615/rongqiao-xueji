@@ -101,6 +101,8 @@
     briefCompareExamId: '',
     briefCompFilter: 'all',
     briefCompSort: 'rank',
+    briefWarnFilter: 'all',
+    briefWarnExpand: false,
     briefLevelTab: 'dist',
     briefLevelFilter: 'all',
     briefLevelSubject: '',
@@ -2727,8 +2729,36 @@
       const next = target.dataset.class;
       if (!next || next === S.briefClass) return;
       S.briefClass = next;
+      S.briefWarnExpand = false;
       await loadBrief();
       renderBrief();
+      return;
+    },
+    'brief-warn-filter': async target => {
+      S.briefWarnFilter = target.dataset.level || 'all';
+      S.briefWarnExpand = false;
+      return renderBrief();
+    },
+    'brief-warn-toggle': async () => {
+      S.briefWarnExpand = !S.briefWarnExpand;
+      return renderBrief();
+    },
+    'copy-brief-warnings': async () => {
+      if (S.brief && window.LeaderBrief?.warningListTable) {
+        return Z.copyTable(window.LeaderBrief.warningListTable(S.brief, S.briefWarnFilter));
+      }
+      return;
+    },
+    'download-brief-warnings-csv': async () => {
+      if (S.brief && window.LeaderBrief?.warningListTable) {
+        const t = window.LeaderBrief.warningListTable(S.brief, S.briefWarnFilter);
+        markExported();
+        return Z.downloadTable(t, `${t.title}.csv`);
+      }
+      return;
+    },
+    'brief-scroll-warnings': async () => {
+      $('brief-warnings-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     },
     'brief-diverge-mode': async target => {
@@ -3445,8 +3475,9 @@
         await loadBrief();
         renderBrief();
       });
-    } else if (t.id === 'brief-compare-exam') {
+    } else if (t.id === 'brief-compare-exam' || t.id === 'brief-compare-exam-top') {
       S.briefCompareExamId = t.value;
+      S.briefWarnExpand = false;
       run(null, async () => {
         await loadBrief();
         renderBrief();
