@@ -66,7 +66,8 @@ HTTP 适配层   server.py        路由表 @route、请求解码 read_upload、
 | 备份格式 `zhixu-backup` v1/v2 | `backup.py` | 对外契约，需保持兼容 |
 | 成绩更正与数据版本号 | `score_edits.py` + `store.refresh_edit_count` | |
 | 考试时间顺序 | `store.chronological` / `workbook.exam_chronology_key` | ADR-009；学期 → 日期 → 期中先于期末 → 保存顺序 |
-| 学期推断 | `workbook.infer_term_from_name` | 前端 `leader.js` 镜像由契约测试钉住（ADR-005） |
+| 届别写法 | `workbook.normalize_grade` | ADR-025；保存、查询、迁移都经过它 |
+| 学期 | `workbook.resolve_term`，保存时经 `store.canonical_dataset` 写入 | ADR-025；前端只显示，不推断 |
 | 前端格式化与请求 | `web/common.js`（`window.Z`） | |
 | 学生成长卡版式（打印与家长离线文件） | `web/leader-cards.js` | ADR-022 |
 | 口径参数表文件格式 `rongqiao-rules` v1 | `Z.downloadRulesFile` / `Z.readRulesFile` | 用户可下载的文件，需保持兼容 |

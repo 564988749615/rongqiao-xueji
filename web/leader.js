@@ -28,18 +28,6 @@
     '初三上': '新增化学 · 可选体育',
     '初三下': '含化学 · 体育按需计入总分',
   };
-  const inferTerm = name => {
-    const s = String(name || '');
-    const m = [
-      ['初一上', /(初一|七年级|七)[\s·\-]*上/],
-      ['初一下', /(初一|七年级|七)[\s·\-]*下/],
-      ['初二上', /(初二|八年级|八)[\s·\-]*上/],
-      ['初二下', /(初二|八年级|八)[\s·\-]*下/],
-      ['初三上', /(初三|九年级|九)[\s·\-]*上/],
-      ['初三下', /(初三|九年级|九)[\s·\-]*下/],
-    ].find(([, re]) => re.test(s));
-    return m ? m[0] : '';
-  };
   let saved = {};
   try {
     saved = JSON.parse(localStorage.getItem('zhixu-leader-ui') || '{}');
@@ -142,7 +130,7 @@
     historySearch: '',
     historyPage: 0,
     weights: {},
-    importMeta: { name: '', grade: '初2028届', term: '初一上', date: todayText },
+    importMeta: { name: '', grade: '初2028届', term: '', date: todayText },
     importError: '',
     noteDraft: '',
     confirmDeleteNote: '',
@@ -241,7 +229,7 @@
     const groups = new Map();
     S.exams.forEach(x => {
       const g = x.grade || '未分届别',
-        t = x.term || inferTerm(x.name) || '未分学期';
+        t = x.term || '未分学期';
       const key = `${g} · ${t}`;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(x);
@@ -249,7 +237,7 @@
     return [...groups.entries()]
       .map(
         ([label, items]) =>
-          `<optgroup label="${e(label)}">${items.map(x => option(x.id, `${x.name} · ${x.date}`, S.examId)).join('')}</optgroup>`
+          `<optgroup label="${e(label)}">${items.map(x => option(x.id, `${x.term_conflict ? '⚠ ' : ''}${x.name} · ${x.date}`, S.examId)).join('')}</optgroup>`
       )
       .join('');
   }
@@ -1101,7 +1089,7 @@
     const selected = selectedHistoryIds(exams);
     return `<div class="history-select-grid">${exams
       .map(x => {
-        const tm = x.term || inferTerm(x.name);
+        const tm = x.term;
         return `<label class="history-exam-card"><input type="checkbox" data-history-exam value="${e(x.id)}" ${selected.includes(x.id) ? 'checked' : ''}><span><b>${e(x.name)}${tm ? ` <span class="term-mini-tag">${e(tm)}</span>` : ''}</b><small>${e(x.date)} · ${n(x.summary?.participants, 0)}人 · ${n(x.summary?.mean)}分均分</small></span><em>${selected.includes(x.id) ? '已选' : '未选'}</em></label>`;
       })
       .join(
@@ -1244,7 +1232,7 @@
     const id = name => `${prefix}${name}`;
     const cohorts = cohortList();
     const dlId = `${id('cohort-list')}`;
-    return `<div class="form-grid import-fields-four"><label class="field">届别（如 初2028届）<input id="${id('import-grade')}" name="grade" list="${dlId}" required value="${e(S.importMeta.grade)}" placeholder="如：初2028届"><datalist id="${dlId}">${cohorts.map(c => `<option value="${e(c)}"></option>`).join('')}</datalist></label><label class="field">学期<select id="${id('import-term')}" name="term">${option('', '未指定 / 自动识别', S.importMeta.term || '')}${TERMS.map(t => option(t, `${t}（${TERM_HINTS[t]}）`, S.importMeta.term || '')).join('')}</select></label><label class="field">考试名称<input id="${id('import-name')}" name="name" required value="${e(S.importMeta.name)}" placeholder="如：初二上半期考试"></label><label class="field">考试日期<input id="${id('import-date')}" name="date" required type="date" value="${e(S.importMeta.date)}"></label></div>`;
+    return `<div class="form-grid import-fields-four"><label class="field">届别（如 初2028届）<input id="${id('import-grade')}" name="grade" list="${dlId}" required value="${e(S.importMeta.grade)}" placeholder="如：初2028届"><datalist id="${dlId}">${cohorts.map(c => `<option value="${e(c)}"></option>`).join('')}</datalist></label><label class="field">学期<select id="${id('import-term')}" name="term">${option('', '自动（按考试名称或届别+日期）', S.importMeta.term || '')}${TERMS.map(t => option(t, `${t}（${TERM_HINTS[t]}）`, S.importMeta.term || '')).join('')}</select></label><label class="field">考试名称<input id="${id('import-name')}" name="name" required value="${e(S.importMeta.name)}" placeholder="如：初二上半期考试"></label><label class="field">考试日期<input id="${id('import-date')}" name="date" required type="date" value="${e(S.importMeta.date)}"></label></div>`;
   }
   function cohortWorkspaceHTML() {
     const cohorts = cohortList();
@@ -1254,7 +1242,7 @@
     const byTerm = new Map(TERMS.map(t => [t, []]));
     const ungrouped = [];
     cohortExams.forEach(x => {
-      const t = x.term || inferTerm(x.name);
+      const t = x.term;
       if (byTerm.has(t)) byTerm.get(t).push(x);
       else ungrouped.push(x);
     });
@@ -1265,6 +1253,7 @@
         <div class="term-exam-main">
           <button type="button" class="table-action term-exam-link" data-action="open-exam" data-id="${e(x.id)}">${e(x.name)}</button>
           <span class="term-exam-meta">${e(x.date)} · ${n(x.row_count, 0)}人 · ${n(x.subject_count, 0)}科${hasPE ? ' · <b class="pe-tag">含体育计总分</b>' : ''}</span>
+          ${x.term_conflict ? `<span class="term-conflict" role="note">⚠ ${e(x.term_conflict)}</span>` : ''}
         </div>
         <div class="term-exam-ops">
           <button type="button" class="text-button" data-action="open-merge-subject" data-id="${e(x.id)}" title="单独导入体育或物理/化学成绩并合并计入总分">补录体育/单科</button>
@@ -1424,7 +1413,7 @@
     const name = $(id('import-name'))?.value.trim() || '';
     const grade = $(id('import-grade'))?.value.trim() || '';
     const termEl = $(id('import-term'));
-    const term = termEl ? termEl.value : inferTerm(name) || S.importMeta.term || '';
+    const term = termEl ? termEl.value : S.importMeta.term || ''; // blank = server resolves (store.canonical_dataset)
     S.importMeta = { name, grade, term, date: $(id('import-date'))?.value || '' };
     return S.importMeta;
   }
@@ -1484,11 +1473,11 @@
   function editExam(id) {
     const exam = S.exams.find(x => x.id === id);
     if (!exam) return;
-    const curTerm = exam.term || inferTerm(exam.name) || '';
+    const curTerm = exam.term || '';
     openDrawer(
       '编辑考试信息',
       `${exam.filename || '本机考试档案'}`,
-      `<form id="exam-meta-form" data-id="${e(exam.id)}"><div class="rules-section"><label class="field">考试名称<input name="name" required maxlength="100" value="${e(exam.name)}"></label></div><div class="form-grid rules-section"><label class="field">届别（如 初2028届）<input name="grade" required maxlength="30" value="${e(exam.grade)}" placeholder="如：初2028届"></label><label class="field">所属学期<select name="term">${option('', '未指定', curTerm)}${TERMS.map(t => option(t, t, curTerm)).join('')}</select></label><label class="field">考试日期<input name="date" type="date" required value="${e(exam.date)}"></label></div><p class="inline-help">同一届学生从初一上到初三下保持相同届别名称（如“初2028届”），系统会自动跨学期追踪成长轨迹。</p><div id="exam-meta-error" class="error" hidden></div><div class="form-actions"><button type="submit" class="btn primary">保存信息</button><button type="button" class="btn secondary" data-action="close-drawer">取消</button></div></form>`,
+      `<form id="exam-meta-form" data-id="${e(exam.id)}"><div class="rules-section"><label class="field">考试名称<input name="name" required maxlength="100" value="${e(exam.name)}"></label></div><div class="form-grid rules-section"><label class="field">届别（如 初2028届）<input name="grade" required maxlength="30" value="${e(exam.grade)}" placeholder="如：初2028届"></label><label class="field">所属学期<select name="term">${option('', '自动（按考试名称或届别+日期）', curTerm)}${TERMS.map(t => option(t, t, curTerm)).join('')}</select></label><label class="field">考试日期<input name="date" type="date" required value="${e(exam.date)}"></label></div><p class="inline-help">同一届学生从初一上到初三下保持相同届别名称（如“初2028届”），系统会自动跨学期追踪成长轨迹。</p>${exam.term_conflict ? `<p class="term-conflict" role="note">⚠ ${e(exam.term_conflict)}</p>` : ''}<div id="exam-meta-error" class="error" hidden></div><div class="form-actions"><button type="submit" class="btn primary">保存信息</button><button type="button" class="btn secondary" data-action="close-drawer">取消</button></div></form>`,
       'edit-exam'
     );
   }
@@ -2704,7 +2693,9 @@
       return renderData();
     },
     'create-cohort': async target => {
-      const name = (window.prompt('请输入新届别名称（例如：初2029届）', '初2029届') || '').trim();
+      const name = (window.prompt('请输入新届别名称（例如：初2029届）', '初2029届') || '')
+        .normalize('NFKC')
+        .replace(/\s+/g, '');
       if (!name) return;
       if (!S.customCohorts.includes(name)) S.customCohorts = [name, ...S.customCohorts];
       S.dataCohort = name;

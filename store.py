@@ -13,7 +13,7 @@ from pathlib import Path
 import sqlite3
 from typing import Iterable
 
-from workbook import exam_chronology_key, infer_term_from_name, normalize_class
+from workbook import exam_chronology_key, normalize_class, normalize_grade, resolve_term, term_conflict
 
 DATA = Path(os.environ.get('ZHIXU_DATA_DIR', str(Path(__file__).resolve().parent / 'data'))).resolve()
 DB_FILENAME = 'zhixu.sqlite3'
@@ -147,13 +147,13 @@ def init_db() -> None:
                     row['id'],
                 ),
             )
-        # Backfill inferred term for legacy rows that have no term set yet.
-        for row in conn.execute("SELECT id, name, dataset FROM exams WHERE term=''").fetchall():
-            d = json.loads(row['dataset'])
-            inferred = infer_term_from_name(row['name'] or d.get('name', ''), d.get('term', ''))
-            if inferred:
-                d['term'] = inferred
-                conn.execute('UPDATE exams SET term=?, dataset=? WHERE id=?', (inferred, encode(d), row['id']))
+        # Canonical cohort label and resolved term for legacy rows (idempotent: only rows that differ are rewritten).
+        for row in conn.execute('SELECT id, dataset, grade, term FROM exams').fetchall():
+            d = canonical_dataset(json.loads(row['dataset']))
+            if (d['grade'], d.get('term', '')) != (row['grade'], row['term']):
+                conn.execute(
+                    'UPDATE exams SET grade=?, term=?, dataset=? WHERE id=?', (d['grade'], d.get('term', ''), encode(d), row['id'])
+                )
         conn.execute(
             'CREATE INDEX IF NOT EXISTS idx_exams_archived_grade ON exams(archived, grade, exam_date, created_at)'
         )
@@ -196,7 +196,8 @@ def exam_summary(row) -> dict:
         id=row['id'],
         name=row['name'] or '未命名考试',
         grade=row['grade'] or '未分年级',
-        term=str(row['term'] or '') or infer_term_from_name(row['name'] or ''),
+        term=str(row['term'] or ''),
+        term_conflict=term_conflict(str(row['term'] or ''), row['grade'], row['exam_date']),
         date=row['exam_date'] or '',
         filename=row['filename'] or '',
         imported_at=row['imported_at'] or row['created_at'],
@@ -241,7 +242,7 @@ def exam_rows(
     clauses, params = ['archived=?'], [1 if archived else 0]
     if grade is not None:
         clauses.append('grade=?')
-        params.append(grade)
+        params.append(normalize_grade(grade) or '未分年级')
     if exclude_id is not None:
         clauses.append('id!=?')
         params.append(exclude_id)
@@ -284,13 +285,21 @@ def all_rows(conn: sqlite3.Connection, table: str, order: str = '') -> list[sqli
     return conn.execute(f'SELECT * FROM {table}{" ORDER BY " + order if order else ""}').fetchall()
 
 
+def canonical_dataset(dataset: dict) -> dict:
+    """Dataset with the canonical cohort label and a resolved term (user choice → exam name → cohort + date)."""
+    grade = normalize_grade(dataset.get('grade')) or '未分年级'
+    name = dataset.get('name', '未命名考试')
+    term = resolve_term(name, dataset.get('term', ''), grade, dataset.get('date', ''))
+    return {**dataset, 'grade': grade, **({'term': term} if term or 'term' in dataset else {})}
+
+
 def dataset_meta(dataset: dict, fallback_created_at: str) -> tuple:
     """Denormalized exam columns (name, grade, term, exam_date, filename, imported_at, row_count, subject_count)."""
-    name = dataset.get('name', '未命名考试')
+    dataset = canonical_dataset(dataset)
     return (
-        name,
-        dataset.get('grade', '未分年级'),
-        infer_term_from_name(name, dataset.get('term', '')),
+        dataset.get('name', '未命名考试'),
+        dataset['grade'],
+        dataset.get('term', ''),
         dataset.get('date', ''),
         dataset.get('filename', ''),
         dataset.get('imported_at', fallback_created_at),
@@ -311,7 +320,7 @@ def upsert_exam(conn: sqlite3.Connection, dataset: dict, rules: dict, timestamp:
              name=excluded.name, grade=excluded.grade, term=excluded.term, exam_date=excluded.exam_date,
              filename=excluded.filename, imported_at=excluded.imported_at,
              row_count=excluded.row_count, subject_count=excluded.subject_count''',
-        (dataset['id'], encode(dataset), encode(rules), timestamp, timestamp, *dataset_meta(dataset, timestamp)),
+        (dataset['id'], encode(canonical_dataset(dataset)), encode(rules), timestamp, timestamp, *dataset_meta(dataset, timestamp)),
     )
 
 
@@ -324,7 +333,7 @@ def insert_exam_snapshot(conn: sqlite3.Connection, item: dict, *, created_at: st
              edit_count, data_version, published_at
            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?)''',
         (
-            item['id'], encode(item['dataset']), encode(item.get('rules', {})), int(bool(item.get('archived'))),
+            item['id'], encode(canonical_dataset(item['dataset'])), encode(item.get('rules', {})), int(bool(item.get('archived'))),
             created_at, updated_at, *dataset_meta(item['dataset'], created_at),
             max(1, int(item.get('data_version') or 1)), str(item.get('published_at') or ''),
         ),
@@ -339,7 +348,7 @@ def replace_exam_snapshot(conn: sqlite3.Connection, item: dict, *, created_at: s
              data_version=?, published_at=?
            WHERE id=?''',
         (
-            encode(item['dataset']), encode(item.get('rules', {})), int(bool(item.get('archived'))), updated_at,
+            encode(canonical_dataset(item['dataset'])), encode(item.get('rules', {})), int(bool(item.get('archived'))), updated_at,
             *dataset_meta(item['dataset'], created_at), data_version, str(item.get('published_at') or ''), item['id'],
         ),
     )

@@ -4,6 +4,7 @@ from __future__ import annotations
 from types import MappingProxyType
 import math
 import re
+import unicodedata
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -341,6 +342,47 @@ def infer_term_from_name(name: str, explicit_term: str = '') -> str:
     return raw[:20] if raw else ''
 
 
+def normalize_grade(text: Any) -> str:
+    """Canonical cohort label: no spaces, half-width digits, 初YYYY届 (e.g. ' 初 28 届' → '初2028届')."""
+    label = re.sub(r"\s+", "", unicodedata.normalize("NFKC", str(text or "")))
+    matched = re.fullmatch(r"(初|高)?(\d{2}|\d{4})届", label)
+    if not matched:
+        return label
+    year = matched.group(2) if len(matched.group(2)) == 4 else "20" + matched.group(2)
+    return f"{matched.group(1) or '初'}{year}届"
+
+
+def term_from_cohort(grade: Any, exam_date: Any) -> str:
+    """Term implied by cohort + date: 初YYYY届 graduates in June YYYY; a school year starts in September.
+
+    September–January is the 上 term, February–August the 下 term. '' when either value is unusable.
+    """
+    cohort = re.fullmatch(r"初(\d{4})届", normalize_grade(grade))
+    day = re.fullmatch(r"(\d{4})-(\d{2})-\d{2}", str(exam_date or "").strip())
+    if not cohort or not day:
+        return ""
+    year, month = int(day.group(1)), int(day.group(2))
+    school_year_start = year if month >= 9 else year - 1
+    level = school_year_start - (int(cohort.group(1)) - 3) + 1
+    if not 1 <= level <= 3 or not 1 <= month <= 12:
+        return ""
+    lower_half = 2 <= month <= 8
+    return TERM_OPTIONS[(level - 1) * 2 + int(lower_half)]
+
+
+def resolve_term(name: str, explicit_term: str, grade: Any, exam_date: Any) -> str:
+    """Stored term: the user's choice, else the exam name, else cohort + date."""
+    return infer_term_from_name(name, explicit_term) or term_from_cohort(grade, exam_date)
+
+
+def term_conflict(term: str, grade: Any, exam_date: Any) -> str:
+    """Plain-language warning when the stored term contradicts cohort + date ('' when consistent or unknown)."""
+    expected = term_from_cohort(grade, exam_date)
+    if not expected or term not in TERM_OPTIONS or term == expected:
+        return ""
+    return f"按届别与考试日期（{exam_date}）推算应为{expected}，当前记为{term}。请核对届别、考试日期或学期。"
+
+
 _EXAM_KIND_RANK = (('期中', 1), ('半期', 1), ('期末', 2))
 
 
@@ -558,7 +600,8 @@ def inspect_multi_workbook(
             if found_score:
                 try:
                     suggested_name = title.strip() or Path(filename).stem
-                    suggested_date = _extract_date_from_title(title) or default_date
+                    title_date = _extract_date_from_title(title)
+                    suggested_date = title_date or default_date
                     ds = _parse_score_rows(
                         rows,
                         title,
@@ -572,6 +615,8 @@ def inspect_multi_workbook(
                         "order": order,
                         "exam_name": suggested_name,
                         "exam_date": suggested_date,
+                        "date_from_title": bool(title_date),
+                        "term": resolve_term(suggested_name, "", grade, suggested_date),
                         "status": "exists" if matched else "new",
                         "existing_id": matched["id"] if matched else None,
                         "existing_date": matched.get("date", "") if matched else "",

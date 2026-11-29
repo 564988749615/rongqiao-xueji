@@ -65,7 +65,7 @@ CSV 解码与 xlsx 打开。行为分裂：只有两条路径支持加密文件�
 **防回归**：`tests/test_architecture.py::FrontendRules` 禁止在 common.js 之外以箭头函数重定义上述名称；
 `tests/common-format-check.cjs` 为格式化契约（24 例）；`tests/leader-smoke-check.cjs` 遍历 7 个视图、班情 11 个动作。
 
-## ADR-005 跨语言规则以契约测试钉住（已采纳）
+## ADR-005 跨语言规则以契约测试钉住（已采纳；学期推断部分已被 ADR-025 取代）
 
 **背景**：学期推断（初一上…初三下）同时存在于 `workbook.infer_term_from_name` 与 `web/leader.js inferTerm/TERMS`。
 服务端摘要已带推断后的学期，但导入表单需要在用户输入时即时推断，浏览器端副本有真实用途，不能删除。
@@ -305,3 +305,20 @@ API 回放与改前逐字一致。
 - **家长离线文件内联色值**：导出到 ZIP 的文件经 `Z.inlineTokens` 把令牌替换为字面值，兼容不支持 CSS 变量的手机浏览器与聊天预览；
   打印预览仍用令牌。逐元素渲染比对一致。说明文件日期字段修正为 `meta.date`；班级名同样做文件名净化。
 - **已知限制**：页面必须经由本机服务打开（`file://` 下浏览器禁止读取样式表规则，打印会提示令牌未加载）；启动脚本均通过本机服务打开页面。
+
+## ADR-025 届别只有一种写法；学期由“用户选择 → 考试名称 → 届别 + 日期”决定（已采纳，2026-11-29）
+
+**背景**：真实库里同时有 `初2028 届` 和 `初2029届` 两种写法，所有查询都按 `grade=?` 精确匹配，同一届会因为空格被拆成两个。
+导入表单的学期默认是“初一上”；手工选错的学期（如“初2029届·初三下”，实为初2027届·初三上）系统不提示。
+前端 `inferTerm` 是 `workbook.infer_term_from_name` 的镜像，靠契约测试维持一致（ADR-005）。
+
+**决策**：
+- `workbook.normalize_grade` 是届别唯一规范：去空格、全角转半角、`初28届`/`2028届` → `初2028届`。保存与按届别查询都经过它；
+  `store.init_db` 一次性改写旧行（幂等）。
+- `workbook.resolve_term`：用户选择优先，其次考试名称，最后按届别 + 日期推算（`term_from_cohort`：9 月开学，9–1 月为上学期，2–8 月为下学期）。
+  学期在保存时由 `store.canonical_dataset` 写入，前端只显示 `exam.term`，删除 `inferTerm` 镜像。
+- 用户选择与推算结果矛盾时不自动改写，`exam_summary.term_conflict` 给出提示，在数据管理、考试选择器、考试信息表单中显示。
+- 批量导入预览显示每张工作表的学期，工作表名无日期时提示核对日期。
+
+**防回归**：`CohortLabelAndTermDerivationRules`、`CohortLabelServiceTests`；`test_term_options_match_workbook_and_inference_stays_server_side`。
+

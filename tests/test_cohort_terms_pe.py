@@ -93,3 +93,67 @@ class CohortTermAndSubjectMergeTests(LiveServerTestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class CohortLabelAndTermDerivationRules(unittest.TestCase):
+    """Cohort labels have one canonical spelling; the term follows from cohort + date unless the user chose one."""
+
+    def test_normalize_grade(self):
+        from workbook import normalize_grade
+        for raw in ('初2028届', '初2028 届', ' 初 2028届 ', '初28届', '2028届', '初２０２８届'):
+            self.assertEqual(normalize_grade(raw), '初2028届', raw)
+        self.assertEqual(normalize_grade('初三'), '初三')  # not a cohort label: only whitespace is removed
+
+    def test_term_from_cohort_boundaries(self):
+        from workbook import term_from_cohort
+        cases = {
+            ('初2028届', '2025-09-01'): '初一上', ('初2028届', '2026-01-31'): '初一上',
+            ('初2028届', '2026-02-01'): '初一下', ('初2028届', '2026-08-31'): '初一下',
+            ('初2028届', '2026-11-24'): '初二上', ('初2027届', '2026-11-29'): '初三上',
+            ('初2027届', '2027-06-15'): '初三下',
+            ('初2027届', '2027-09-01'): '', ('初2028届', '2025-08-31'): '', ('初三', '2026-01-01'): '', ('初2028届', ''): '',
+        }
+        for (grade, date), term in cases.items():
+            self.assertEqual(term_from_cohort(grade, date), term, (grade, date))
+
+    def test_conflict_only_when_both_sides_known(self):
+        from workbook import term_conflict
+        self.assertIn('初一上', term_conflict('初三下', '初2029届', '2026-10-29'))
+        self.assertEqual(term_conflict('初一上', '初2029届', '2026-10-29'), '')
+        self.assertEqual(term_conflict('', '初2029届', '2026-10-29'), '')
+        self.assertEqual(term_conflict('初三下', '初三', '2026-10-29'), '')
+
+
+class CohortLabelServiceTests(LiveServerTestCase):
+    def _save(self, name, grade, date, term=None):
+        csv = '班级,学号,姓名,语文\n01,001,甲,90\n01,002,乙,80\n'
+        ds = self.call('/api/import', dict(filename='a.csv', content=base64.b64encode(csv.encode()).decode(),
+                                           metadata=dict(name=name, grade=grade, date=date)))
+        if term is not None:
+            ds['term'] = term
+        return self.call('/api/exams', dict(dataset=ds))['id']
+
+    def test_spelling_variants_share_one_cohort_and_term_is_derived(self):
+        a = self._save('定时练习一', '初2027 届', '2026-10-20')
+        b = self._save('定时练习二', '初2027届', '2026-11-20')
+        exams = {x['id']: x for x in self.call('/api/exams')['exams']}
+        self.assertEqual({exams[a]['grade'], exams[b]['grade']}, {'初2027届'})
+        self.assertEqual(exams[a]['term'], '初三上')  # no term in the name: cohort + date decide
+        trends = self.call('/api/trends?grade=' + '%E5%88%9D2027%20%E5%B1%8A')  # '初2027 届' finds the same cohort
+        self.assertEqual([x['id'] for x in trends['exams']], [a, b])
+
+    def test_user_term_kept_but_contradiction_flagged(self):
+        eid = self._save('定时练习三', '初2029届', '2026-10-29', term='初三下')
+        exam = next(x for x in self.call('/api/exams')['exams'] if x['id'] == eid)
+        self.assertEqual(exam['term'], '初三下')
+        self.assertIn('应为初一上', exam['term_conflict'])
+        fixed = self.call(f'/api/exams/{eid}/meta', dict(name='定时练习三', grade='初2027届', date='2026-10-29', term=''))
+        self.assertEqual((fixed['term'], fixed['term_conflict']), ('初三上', ''))
+
+    def test_legacy_rows_are_migrated_once(self):
+        import store
+        eid = self._save('初一下期末', '初2028届', '2026-06-30')
+        with store.db() as conn:
+            conn.execute("UPDATE exams SET grade='初2028 届' WHERE id=?", (eid,))  # simulate a pre-normalisation row
+        store.init_db()
+        self.assertEqual(next(x for x in self.call('/api/exams')['exams'] if x['id'] == eid)['grade'], '初2028届')

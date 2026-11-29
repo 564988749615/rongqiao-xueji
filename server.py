@@ -47,7 +47,6 @@ import students
 from workbook import (
     apply_name_fixes,
     check_roster_hygiene,
-    infer_term_from_name,
     inspect_multi_workbook,
     parse_score_edits_file,
     parse_subject_supplement_file,
@@ -780,17 +779,18 @@ def _update_meta(row, payload: dict) -> dict:
     grade = str(payload.get('grade', '')).strip()
     date = str(payload.get('date', '')).strip()
     explicit_term = str(payload.get('term') or '').strip()
-    # An explicitly blank term clears it; an absent term is inferred from the name.
-    term = '' if ('term' in payload and not explicit_term) else infer_term_from_name(name, explicit_term)
     if not name or not grade or not date:
         raise ValueError('考试名称、届别和日期均不能为空。')
     if len(name) > 300 or len(grade) > 300:
         raise ValueError('考试名称或届别过长。')
     _parse_date(date, '考试日期应为年月日，例如2026-10-19。')
-    dataset = json.loads(row['dataset'])
-    dataset['name'], dataset['grade'], dataset['term'], dataset['date'] = name, grade, term, date
+    # A blank term means automatic: exam name, else cohort + date (store.canonical_dataset).
+    dataset = store.canonical_dataset({**json.loads(row['dataset']), 'name': name, 'grade': grade, 'term': explicit_term, 'date': date})
     with store.db() as conn:
-        store.update_exam(conn, row['id'], dataset=dataset, name=name, grade=grade, term=term, exam_date=date, updated_at=store.now())
+        store.update_exam(
+            conn, row['id'], dataset=dataset, name=name, grade=dataset['grade'], term=dataset.get('term', ''),
+            exam_date=date, updated_at=store.now(),
+        )
     invalidate_cache(row['id'])
     return store.exam_summary(store.get_exam(row['id']))
 

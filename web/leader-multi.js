@@ -138,7 +138,8 @@
               <label class="field"><span>考试名称</span><input type="text" data-multi-name="${idx}" value="${e(item.exam_name)}"></label>
               <label class="field"><span>考试日期</span><input type="date" data-multi-date="${idx}" value="${e(item.exam_date || defDate)}"></label>
             </div>
-            <p class="inline-help" style="margin:6px 0 0">识别学科：${e(item.subjects.join('、'))}</p>
+            <p class="inline-help" style="margin:6px 0 0">识别学科：${e(item.subjects.join('、'))} · 学期：${e(item.term || '未能判断')}</p>
+            ${item.date_from_title ? '' : '<p class="term-conflict" role="note">⚠ 工作表名中没有日期，已填入默认日期。请改成实际考试日期：日期决定考试先后与“较上次”对比。</p>'}
             ${hygienePanelHTML(item.hygiene, `multi-${idx}`)}
           </div>`;
                 })

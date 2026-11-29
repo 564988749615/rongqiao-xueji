@@ -446,17 +446,14 @@ class CrossLanguageContracts(unittest.TestCase):
         self.assertTrue(options)
         self.assertEqual([o for o in options if o not in workbook.SUBJECT_ORDER], [], 'Supplement options must be workbook.SUBJECT_ORDER subjects.')
 
-    def test_term_inference_matches_workbook(self):
+    def test_term_options_match_workbook_and_inference_stays_server_side(self):
         import re
         import workbook
         js = (ROOT / 'web' / 'leader.js').read_text(encoding='utf-8')
         terms = re.search(r"const TERMS\s*=\s*\[([^\]]*)\]", js).group(1)
         self.assertEqual(tuple(re.findall(r"'([^']+)'", terms)), workbook.TERM_OPTIONS)
-        body = re.search(r'const inferTerm\s*=.*?\]\s*,?\s*\]\s*\.find', js, re.S).group(0)
-        js_table = [(label, pattern.replace('(', '(?:', 1)) for label, pattern in re.findall(r"\['([^']+)',\s*/(.+?)/\s*\]", body)]
-        py_table = re.findall(r"\('([^']+)', r'([^']+)'\)", (ROOT / 'workbook.py').read_text(encoding='utf-8'))
-        self.assertEqual(js_table, py_table, 'leader.js inferTerm must mirror workbook.infer_term_from_name')
-
+        # Terms are resolved once, in store.canonical_dataset (ADR-025); the browser only displays exam.term.
+        self.assertNotIn('inferTerm', js)
 
 if __name__ == '__main__':
     unittest.main()
