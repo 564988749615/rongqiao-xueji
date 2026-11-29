@@ -117,6 +117,18 @@
 
     if (includeLists) {
       const lists = brief.action_lists || {};
+      const borderlineText = list =>
+        list
+          .map(
+            s =>
+              `${stuName(s.name)}(差${n(s.score_gap, 1)}分:${
+                (s.missing_subjects || [])
+                  .slice(0, 2)
+                  .map(x => x.subject)
+                  .join('/') || '全达'
+              })`
+          )
+          .join('；');
       const bHigh = (lists.borderline_high || []).slice(0, 6);
       const bMain = (lists.borderline_main || []).slice(0, 6);
       const drops = (lists.drop_alerts || []).slice(0, 5);
@@ -124,35 +136,11 @@
       lines.push('', `【分层盯人抓手（${anonStudents ? '已匿名化代号' : '实名'}）】`);
       lines.push(
         `- 冲${h.high?.label || '前20%'}临界（${(lists.borderline_high || []).length}人）：` +
-          (bHigh.length
-            ? bHigh
-                .map(
-                  s =>
-                    `${stuName(s.name)}(差${n(s.score_gap, 1)}分:${
-                      (s.missing_subjects || [])
-                        .slice(0, 2)
-                        .map(x => x.subject)
-                        .join('/') || '全达'
-                    })`
-                )
-                .join('；')
-            : '无')
+          (bHigh.length ? borderlineText(bHigh) : '无')
       );
       lines.push(
         `- 保冲${h.main?.label || '前40%'}临界（${(lists.borderline_main || []).length}人）：` +
-          (bMain.length
-            ? bMain
-                .map(
-                  s =>
-                    `${stuName(s.name)}(差${n(s.score_gap, 1)}分:${
-                      (s.missing_subjects || [])
-                        .slice(0, 2)
-                        .map(x => x.subject)
-                        .join('/') || '全达'
-                    })`
-                )
-                .join('；')
-            : '无')
+          (bMain.length ? borderlineText(bMain) : '无')
       );
       if (drops.length) {
         lines.push(

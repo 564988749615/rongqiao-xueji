@@ -298,9 +298,9 @@
     const flowLine = flow.available
       ? `较上次（${e(flow.prev_exam_name)}，跨次匹配 ${flow.matched_count} 人）：<b>${hL}保尖率 ${pctText(flow.high_keep_rate)}</b>（稳住 ${flow.high_keep}/${flow.high_prev} · 掉出 ${flow.high_drop_count} · 冲尖 +${flow.high_rise_count}）｜ <b>${mL}守线率 ${pctText(flow.main_keep_rate)}</b>（稳住 ${flow.main_keep}/${flow.main_prev} · 跌出 ${flow.main_drop_count} · 突围 +${flow.main_rise_count}）`
       : e(flow.reason);
-    const bHigh =
-      (brief.action_lists.borderline_high || [])
-        .slice(0, 6)
+    const borderline = (list, k) =>
+      (list || [])
+        .slice(0, k)
         .map(
           s =>
             `${s.name}(差${n(s.score_gap)}分:${s.missing_subjects
@@ -309,17 +309,8 @@
               .join('/')})`
         )
         .join('；') || '无';
-    const bMain =
-      (brief.action_lists.borderline_main || [])
-        .slice(0, 7)
-        .map(
-          s =>
-            `${s.name}(差${n(s.score_gap)}分:${s.missing_subjects
-              .slice(0, 2)
-              .map(x => x.subject)
-              .join('/')})`
-        )
-        .join('；') || '无';
+    const bHigh = borderline(brief.action_lists.borderline_high, 6);
+    const bMain = borderline(brief.action_lists.borderline_main, 7);
     const drops =
       (brief.action_lists.drop_alerts || [])
         .slice(0, 5)
