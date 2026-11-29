@@ -66,6 +66,41 @@ tables至少：scores排名、abc等级、levels六等级、effective有效分�
 - `POST /api/restore` {backup,mode?} -> {count,...}; 验证版本和结构后按ID幂等合并，云端/本地 `score_edits` 按记录 ID 合并且遵循撤销不可逆原则，不清除现有数据。
 - `GET /api/example` -> 使用本机样例文件构成的Dataset；找不到本机样例时返回少量合成演示数据，不自动持久化。
 
+### 导入与核对
+- `POST /api/workbook/inspect` {filename,content(base64),grade?,default_date?,password?} -> {filename,grade,score_sheets:[{sheet,exam_name,exam_date,status:'new'|'exists',existing_id,dataset,hygiene,...}],teacher_sheets,ignored_sheets}；扫描多考总表，只解析不保存。
+- `POST /api/exams/batch-import` {grade,exams:[{dataset,name,date,mode?:'create'|'overwrite',existing_id?,name_fixes?}],teacher_sheets?} -> {ok,imported,overwritten,fixes_applied,teachers_updated,exam_ids}。
+- `POST /api/roster-check` {grade,rows} -> 名单核对报告（错别字、转班、重名），对比该届已保存考试。
+- `GET /api/templates/<kind>.xlsx`，kind ∈ scores / teachers / score-edits / item-scores / pe-scores -> 下载导入模板（规格见 `exporter.IMPORT_TEMPLATES`，每个模板必须能被对应解析器读回）。
+
+### 口径
+- `GET /api/default-rules` -> {rules,has_custom}；新考试默认口径。
+- `POST /api/default-rules` {rules} 或 {reset:true} -> {ok,rules,has_custom}。
+- `POST /api/exams/<id>/rules` 另支持 {apply_to_grade?,save_as_default?}，返回概要附 {synced_exams,saved_default}。
+
+### 单科补录与总分
+- `POST /api/exams/<id>/merge-subject` {subject?:'体育',filename,content(base64),include_in_total?:true,preview_only?} -> 预览时返回匹配统计；合并时返回 {ok,subject,matched_count,unmatched_count,missing_in_file_count,included_in_total,data_version,exam}。改写原始数据集并递增数据版本。
+- `POST /api/exams/<id>/toggle-subject-total` {subject,include} -> {ok,subject,included,total_subjects}。
+
+### 小题分
+- `GET /api/exams/<id>/item-analyses?subject=&class=` -> {exam_id,subjects:[{subject,filename,updated_at}],analysis}。
+- `POST /api/exams/<id>/item-analyses/import` {subject,filename,content(base64)} -> {ok,analysis}。
+- `POST /api/exams/<id>/item-analyses/delete` {subject} -> {ok,subject}。
+
+### 分发与打印
+- `POST /api/student-cards` {exam_id,class?,student_id?} -> 学生个人诊断卡数据（只含本人数据）。
+- `GET /api/exams/<id>/student-cards.zip?class=&hide_rank=1&hide_score=0` -> 一人一档 HTML 包。
+- `GET /api/exams/<id>/class-packages.zip?high_ratio=&main_ratio=` -> 班主任分班数据包（每班只含本班数据）。
+- `GET /api/exams/<id>/class-abc.xlsx?mode=six|abc&class=` / `GET /api/exams/<id>/class-abc.zip?mode=` -> 按姓氏排序的等级表（无分数、无名次）。
+
+### S3 兼容对象存储（可选）
+- `GET /api/s3/config` -> {config(密钥已脱敏),status}；`POST /api/s3/config` {config} 或 {clear:true}（secret_key 留空表示沿用已保存值）。
+- `POST /api/s3/test` {config?} -> 连接测试结果。
+- `GET /api/s3/backups` -> {snapshots,status}；`POST /api/s3/backup` {label?} -> 上传快照。
+- `POST /api/s3/diff` {key?} -> 快照与本机数据的差异（不写库）；`POST /api/s3/restore` {key?,mode?} -> {ok,key,mode,...恢复统计}；`POST /api/s3/delete` {key}。
+
+### 错误约定
+所有接口失败时返回 `{error: 中文说明}`：400 为可修正的输入问题（含畸形请求的通用提示），403/415/413 为来源、类型与体积校验，404 为无此接口，500 为未预期错误（启动窗口记录类型，原有数据保留）。
+
 入口 `/` 选择两个工作方式；`/quick.html`快速出表；`/leader.html`考试档案与全校统筹。品牌名为“融侨学迹”。
 小软件“保存到全校平台”调用 /api/exams，仅用户点击才存。
 大软件必须真实导入/保存/重读；只显示已导入年级，无合成初一初二数字。可一键导入随附原始数据并保存，标明其匿名来源。

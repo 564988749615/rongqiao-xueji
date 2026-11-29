@@ -229,6 +229,25 @@ class ConfigurationRules(unittest.TestCase):
         self.assertTrue(server.Handler.server_version.endswith(server.VERSION))
 
 
+class ApiDocumentationRules(unittest.TestCase):
+    """ADR-011: API.md documents exactly the routes server.py serves."""
+
+    def documented(self):
+        import re
+        samples = set()
+        for method, path in re.findall(r'`(GET|POST) (/api/[^`\s?]+)', (ROOT / 'API.md').read_text(encoding='utf-8')):
+            samples.add((method, re.sub(r'<kind>', 'scores', re.sub(r'<(?!kind)[^>]+>', 'x1', path))))
+        return samples
+
+    def test_routes_and_documentation_match(self):
+        import server
+        docs = self.documented()
+        routes = [(method, pattern) for method, entries in server._ROUTES.items() for pattern, _ in entries]
+        undocumented = [f'{m} {p.pattern}' for m, p in routes if not any(dm == m and p.fullmatch(dp) for dm, dp in docs)]
+        unserved = [f'{m} {p}' for m, p in docs if not any(rm == m and rp.fullmatch(p) for rm, rp in routes)]
+        self.assertEqual((undocumented, unserved), ([], []), 'Update API.md together with @route definitions.')
+
+
 class CrossLanguageContracts(unittest.TestCase):
     """ADR-005: rules that must exist in both Python and the browser are pinned to each other."""
 

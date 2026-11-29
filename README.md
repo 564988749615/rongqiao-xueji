@@ -25,17 +25,22 @@ macOS 也可以双击 [启动融侨学迹.command](启动融侨学迹.command)�
 
 ## 主要目录
 
-- `server.py` 本地服务、SQLite、导入、历史分析和导出
-- `workbook.py` 成绩工作簿解析与字段识别
-- `engine.py` 排名、等级、有效分和薄弱学科计算
-- `web/` 融侨学迹页面和交互
-- `tests/` 单元、服务和浏览器验收脚本
-- `docs/superpowers/` 产品集成设计与实施计划
+模块职责、依赖方向、权威来源与“新功能放在哪里”见 [docs/architecture/ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md)；
+架构决策见 [DECISIONS.md](docs/architecture/DECISIONS.md)，接口契约见 [API.md](API.md)。
+
+- `server.py` 本机 HTTP 服务：路由表与端点
+- `store.py` SQLite 持久化；`backup.py` 备份契约；`score_edits.py` 成绩更正
+- `tabular.py` 表格文件读取；`workbook.py` 成绩表解析与字段识别
+- `engine.py` 排名、等级、有效分；`history.py` `class_brief.py` `students.py` `distribution.py` `item_analysis.py` 分析与分发
+- `exporter.py` Excel 输出外观、导出与导入模板
+- `web/` 页面与交互；`tests/` 单元、集成、架构约束与浏览器验收
 
 ## 测试
 
 ```bash
-python3 -m unittest discover -s tests -v
+tests/check.sh              # 单元 + 集成 + 架构约束 + lint + 前端契约
+tests/check.sh --replay     # 另加 API 差分回放（与 HEAD 比较）
+tests/check.sh --ui         # 另加浏览器验收（需本机 Chrome 与 Playwright）
 ```
 
-浏览器验收脚本需要本机 Chrome、Playwright 和一份本地成绩文件。它们不会把成绩文件提交到仓库。
+浏览器验收与回放只使用临时数据目录，不会把成绩文件提交到仓库。

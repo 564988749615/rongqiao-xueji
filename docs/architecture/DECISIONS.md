@@ -129,3 +129,8 @@ CSV 解码与 xlsx 打开。行为分裂：只有两条路径支持加密文件�
 `server.VERSION` 为唯一版本号：HTTP `Server` 头由其派生；`打包/build_mac_app.sh` 生成 Info.plist 时从 server.py 读取；
 仓库内的 `融侨学迹.app/Contents/Info.plist` 由 `ConfigurationRules` 钉住。默认端口为 `server.DEFAULT_PORT`
 （文档与启动脚本中的 8877 是面向用户的说明，非配置来源）。
+
+## ADR-011 API.md 与路由表双向同步（已采纳）
+
+`API.md` 曾落后路由表 27 个接口。现补齐，并由 `ApiDocumentationRules` 要求：每个 `@route` 都能匹配文档中的某个示例路径，
+文档中的每个接口都有对应路由。新增或删除接口必须同时改文档。
