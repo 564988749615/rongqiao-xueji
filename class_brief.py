@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 from collections import Counter
+from dataclasses import dataclass
 import math
+from typing import Any
 
 from engine import cutoff as calc_cutoff, mean_std, rank_position, rounded
 from workbook import class_sort_key, normalize_class, subject_sort_key
@@ -190,52 +192,57 @@ def _diagnose_mismatch(
     return "均衡平稳", "neutral"
 
 
-def build_class_brief(
-    grade_exams: list[tuple[dict, dict, dict]],
-    target_exam_id: str,
-    class_name: str,
-    *,
-    high_ratio: float | None = None,
-    main_ratio: float | None = None,
-    compare_exam_id: str | None = None,
-) -> dict:
-    """Build a complete dual-line class brief from real saved exam analyses.
+@dataclass(frozen=True)
+class _ClassContext:
+    """Everything a class brief section may read: resolved options, the grade timeline, ratio evaluations
+    of every exam, the current class roster and the level-tier scheme. Built once per brief; read-only."""
+    grade_exams: Any
+    target_index: Any
+    cls: Any
+    curr_info: Any
+    curr_analysis: Any
+    curr_teachers_map: Any
+    curr_rules: Any
+    high_ratio: Any
+    main_ratio: Any
+    high_pct_label: Any
+    main_pct_label: Any
+    borderline_band: Any
+    shift_threshold: Any
+    warn_gap_pct: Any
+    weak_rank_index: Any
+    weak_cutoffs: Any
+    mentor_range: Any
+    leader_top_cols: Any
+    teacher_top_cols: Any
+    tracked_top_nodes: Any
+    all_subjects: Any
+    timeline: Any
+    evals_by_exam: Any
+    curr_tl: Any
+    prev_tl: Any
+    entry_tl: Any
+    curr_ev_high: Any
+    curr_ev_main: Any
+    curr_active_all: Any
+    curr_n: Any
+    curr_cls_active: Any
+    tiers: Any
+    tier_index: Any
+    tier_expected: Any
+    a_tiers: Any
+    a_set: Any
+    c_tiers: Any
+    c_set: Any
+    good_set: Any
+    top_tier: Any
+    second_tier: Any
+    tier_upper_rank: Any
+    push_margin: Any
 
-    grade_exams: chronologically ordered list of (exam_summary, analysis, teachers_by_class).
-    """
-    if not grade_exams:
-        raise ValueError("当前年级还没有已保存的考试。")
 
-    cls = normalize_class(class_name)
-    target_index = next((i for i, (info, _, _) in enumerate(grade_exams) if info["id"] == target_exam_id), len(grade_exams) - 1)
-    curr_info, curr_analysis, curr_teachers_map = grade_exams[target_index]
-    if cls not in curr_analysis["classes"]:
-        raise ValueError(f"当前考试不包含 {cls} 班，请重新选择班级。")
-
-    curr_rules = curr_analysis.get("rules") or {}
-    high_ratio = float(curr_rules.get("high_ratio", 0.20) if high_ratio is None else high_ratio)
-    main_ratio = float(curr_rules.get("main_ratio", 0.40) if main_ratio is None else main_ratio)
-    if not (0 < high_ratio <= 1) or not (0 < main_ratio <= 1):
-        raise ValueError("双线比例必须大于0且不超过100%。")
-    if high_ratio > main_ratio:
-        high_ratio, main_ratio = main_ratio, high_ratio
-
-    borderline_band = int(curr_rules.get("borderline_band", 30))
-    shift_threshold = int(curr_rules.get("shift_threshold", 50))
-    warn_gap_pct = float(curr_rules.get("warn_gap_pct", 5))
-    weak_rank_index = max(1, int(curr_rules.get("weak_rank_index", 1)))
-    weak_cutoffs = list(curr_rules.get("weak_cutoffs") or WEAK_RANK_CUTOFFS)
-    mentor_range = curr_rules.get("mentor_range")
-    custom_top_nodes = list(curr_rules.get("top_nodes") or TEMPLATE1_LEADER_TOP)
-    leader_top_cols = [n for n in custom_top_nodes if n in (50, 100) or n >= 150] or TEMPLATE1_LEADER_TOP
-    teacher_top_cols = [n for n in leader_top_cols if n >= 200] or TEMPLATE1_TEACHER_TOP
-    tracked_top_nodes = sorted(set(ALL_TRACKED_TOP) | set(custom_top_nodes))
-
-    all_subjects = sorted(
-        {sub for _, analysis, _ in grade_exams for sub in analysis["subjects"]},
-        key=subject_sort_key,
-    )
-
+def _timeline(grade_exams, cls, curr_info, high_ratio, main_ratio, tracked_top_nodes):
+    """Per-exam class statistics on both lines (and the fixed 30% line), plus every exam's ratio evaluations."""
     # Pre-evaluate ratios for all exams in the grade timeline
     timeline = []
     evals_by_exam = {}
@@ -315,6 +322,88 @@ def build_class_brief(
             "top_total": top_total,
             "subjects": subj_entries,
         })
+    return timeline, evals_by_exam
+
+
+def _tier_scheme(curr_rules: dict, curr_analysis: dict, borderline_band: int) -> dict:
+    """Level tiers (A1..C2 or custom), expected shares, A/C groupings and per-tier rank bounds for push targets."""
+    raw_bounds = curr_rules.get("level_bounds") or [
+        {"label": "A1", "ratio": 0.18}, {"label": "A2", "ratio": 0.30},
+        {"label": "B1", "ratio": 0.55}, {"label": "B2", "ratio": 0.80},
+        {"label": "C1", "ratio": 0.90}, {"label": "C2", "ratio": 1.0},
+    ]
+    tier_pairs = []
+    for item in raw_bounds:
+        if isinstance(item, dict) and item.get("label") and item.get("ratio") is not None:
+            tier_pairs.append((str(item["label"]), float(item["ratio"])))
+        elif isinstance(item, (list, tuple)) and len(item) >= 2:
+            tier_pairs.append((str(item[0]), float(item[1])))
+    if not tier_pairs:
+        tier_pairs = [("A1", 0.18), ("A2", 0.30), ("B1", 0.55), ("B2", 0.80), ("C1", 0.90), ("C2", 1.0)]
+    tiers = [lbl for lbl, _ in tier_pairs]
+    tier_index = {lbl: idx for idx, lbl in enumerate(tiers)}
+    tier_expected: dict[str, float] = {}
+    prev_cum = 0.0
+    for lbl, cum in tier_pairs:
+        tier_expected[lbl] = rounded((cum - prev_cum) * 100.0, 1)
+        prev_cum = cum
+
+    a_tiers = [t for t in tiers if t.upper().startswith("A")] or tiers[:max(1, min(2, len(tiers)))]
+    a_set = set(a_tiers)
+    c_tiers = [t for t in tiers if t.upper().startswith("C")] or tiers[max(1, len(tiers) - 2):]
+    c_set = set(c_tiers)
+    good_set = set(a_tiers) | {t for t in tiers if t.upper() in ("B1", "B")}
+    if len(good_set) == len(tiers) and len(tiers) > 2:
+        good_set = set(tiers[: (len(tiers) + 1) // 2])
+    top_tier = tiers[0] if tiers else "A1"
+    second_tier = tiers[1] if len(tiers) > 1 else top_tier
+
+    # Compute rank boundary per tier internally ONLY to identify "升档临界" without ever exposing scores/ranks
+    grade_n = int(curr_analysis["summary"]["participants"] or 0)
+    tier_upper_rank: dict[str, int] = {}
+    rounding_mode = curr_rules.get("cutoff_rounding", "floor")
+    for lbl, cum in tier_pairs:
+        tier_upper_rank[lbl] = rank_position(grade_n, cum, rounding_mode) if grade_n else 0
+    push_margin = max(12, min(borderline_band, max(12, int(grade_n * 0.05)))) if grade_n else 15
+    return {"tiers": tiers, "tier_index": tier_index, "tier_expected": tier_expected, "a_tiers": a_tiers, "a_set": a_set, "c_tiers": c_tiers, "c_set": c_set, "good_set": good_set, "top_tier": top_tier, "second_tier": second_tier, "tier_upper_rank": tier_upper_rank, "push_margin": push_margin}
+
+
+def _class_context(grade_exams, target_exam_id, class_name, high_ratio, main_ratio) -> _ClassContext:
+    """Resolve options from the current exam's rules, evaluate both ratio lines for every exam, and build the timeline."""
+    if not grade_exams:
+        raise ValueError("当前年级还没有已保存的考试。")
+
+    cls = normalize_class(class_name)
+    target_index = next((i for i, (info, _, _) in enumerate(grade_exams) if info["id"] == target_exam_id), len(grade_exams) - 1)
+    curr_info, curr_analysis, curr_teachers_map = grade_exams[target_index]
+    if cls not in curr_analysis["classes"]:
+        raise ValueError(f"当前考试不包含 {cls} 班，请重新选择班级。")
+
+    curr_rules = curr_analysis.get("rules") or {}
+    high_ratio = float(curr_rules.get("high_ratio", 0.20) if high_ratio is None else high_ratio)
+    main_ratio = float(curr_rules.get("main_ratio", 0.40) if main_ratio is None else main_ratio)
+    if not (0 < high_ratio <= 1) or not (0 < main_ratio <= 1):
+        raise ValueError("双线比例必须大于0且不超过100%。")
+    if high_ratio > main_ratio:
+        high_ratio, main_ratio = main_ratio, high_ratio
+
+    borderline_band = int(curr_rules.get("borderline_band", 30))
+    shift_threshold = int(curr_rules.get("shift_threshold", 50))
+    warn_gap_pct = float(curr_rules.get("warn_gap_pct", 5))
+    weak_rank_index = max(1, int(curr_rules.get("weak_rank_index", 1)))
+    weak_cutoffs = list(curr_rules.get("weak_cutoffs") or WEAK_RANK_CUTOFFS)
+    mentor_range = curr_rules.get("mentor_range")
+    custom_top_nodes = list(curr_rules.get("top_nodes") or TEMPLATE1_LEADER_TOP)
+    leader_top_cols = [n for n in custom_top_nodes if n in (50, 100) or n >= 150] or TEMPLATE1_LEADER_TOP
+    teacher_top_cols = [n for n in leader_top_cols if n >= 200] or TEMPLATE1_TEACHER_TOP
+    tracked_top_nodes = sorted(set(ALL_TRACKED_TOP) | set(custom_top_nodes))
+
+    all_subjects = sorted(
+        {sub for _, analysis, _ in grade_exams for sub in analysis["subjects"]},
+        key=subject_sort_key,
+    )
+
+    timeline, evals_by_exam = _timeline(grade_exams, cls, curr_info, high_ratio, main_ratio, tracked_top_nodes)
 
     curr_tl_idx = next(i for i, item in enumerate(timeline) if item["exam_id"] == curr_info["id"])
     curr_tl = timeline[curr_tl_idx]
@@ -325,6 +414,49 @@ def build_class_brief(
     curr_active_all = [s for s in curr_analysis["students"] if s.get("eligible")]
     curr_n = len(curr_active_all)
     curr_cls_active = [s for s in curr_active_all if s["class"] == cls]
+    high_pct_label = f"{high_ratio * 100:g}%"
+    main_pct_label = f"{main_ratio * 100:g}%"
+    scheme = _tier_scheme(curr_rules, curr_analysis, borderline_band)
+    return _ClassContext(
+        **scheme,
+        grade_exams=grade_exams,
+        target_index=target_index,
+        cls=cls,
+        curr_info=curr_info,
+        curr_analysis=curr_analysis,
+        curr_teachers_map=curr_teachers_map,
+        curr_rules=curr_rules,
+        high_ratio=high_ratio,
+        main_ratio=main_ratio,
+        high_pct_label=high_pct_label,
+        main_pct_label=main_pct_label,
+        borderline_band=borderline_band,
+        shift_threshold=shift_threshold,
+        warn_gap_pct=warn_gap_pct,
+        weak_rank_index=weak_rank_index,
+        weak_cutoffs=weak_cutoffs,
+        mentor_range=mentor_range,
+        leader_top_cols=leader_top_cols,
+        teacher_top_cols=teacher_top_cols,
+        tracked_top_nodes=tracked_top_nodes,
+        all_subjects=all_subjects,
+        timeline=timeline,
+        evals_by_exam=evals_by_exam,
+        curr_tl=curr_tl,
+        prev_tl=prev_tl,
+        entry_tl=entry_tl,
+        curr_ev_high=curr_ev_high,
+        curr_ev_main=curr_ev_main,
+        curr_active_all=curr_active_all,
+        curr_n=curr_n,
+        curr_cls_active=curr_cls_active,
+    )
+
+
+
+def _distribution(c: _ClassContext):
+    """Bottom-20% share and distribution shape of the class total scores."""
+    curr_tl, curr_active_all, curr_n, curr_cls_active = c.curr_tl, c.curr_active_all, c.curr_n, c.curr_cls_active
     bottom20_rank = math.floor(curr_n * 0.80) if curr_n else 0
     bottom20_count = sum(1 for s in curr_cls_active if s["rank"] is not None and s["rank"] > bottom20_rank)
     bottom20_rate = _pct(bottom20_count, curr_tl["participants"])
@@ -338,7 +470,14 @@ def build_class_brief(
         high_rate=curr_tl["high_rate"],
         bottom20_rate=bottom20_rate,
     )
+    return {"bottom20_count": bottom20_count, "bottom20_rate": bottom20_rate, "shape": dist_shape}
 
+
+def _subject_diagnosis(c: _ClassContext):
+    """Per-subject dual-line contribution, mismatch label and same-teacher cross-class comparison."""
+    cls, curr_analysis, curr_teachers_map, warn_gap_pct = c.cls, c.curr_analysis, c.curr_teachers_map, c.warn_gap_pct
+    curr_tl, prev_tl, curr_ev_high, curr_ev_main = c.curr_tl, c.prev_tl, c.curr_ev_high, c.curr_ev_main
+    curr_active_all = c.curr_active_all
     # Same-teacher cross-class stats for current exam
     all_class_metrics = {}
     for other_cls in curr_analysis["classes"]:
@@ -426,51 +565,57 @@ def build_class_brief(
             "mismatch_tone": tone,
             "same_teacher_other_classes": same_teacher_others,
         })
+    return subject_diagnosis
 
-    # Borderline & single-lame student lists
+
+def _borderline(c: _ClassContext, ev: dict) -> list[dict]:
+    """Students just below one line (rank band or within 20 points), single-subject gaps first."""
+    curr_analysis, borderline_band, curr_cls_active = c.curr_analysis, c.borderline_band, c.curr_cls_active
     total_subjects = curr_analysis["rules"]["total_subjects"]
 
-    def make_borderline(ev: dict, _fallback_pct: float) -> list[dict]:
-        line_score = ev["total_cutoff"]["score"]
-        if line_score is None:
-            return []
-        rank_limit = ev["k"] + max(borderline_band, 1)
-        candidates = []
-        for s in curr_cls_active:
-            if s["id"] in ev["elite_ids"]:
-                continue
-            gap = rounded(line_score - s["total"], 1)
-            if gap <= 0:
-                continue
-            if (s["rank"] is not None and s["rank"] <= rank_limit) or gap <= 20:
-                missing = []
-                for sub in total_subjects:
-                    sub_cut = ev["subject_cutoffs"][sub]["score"]
-                    sc = s["scores"].get(sub)
-                    if sub_cut is not None and (sc is None or sc < sub_cut):
-                        missing.append({
-                            "subject": sub,
-                            "score": sc,
-                            "cutoff": sub_cut,
-                            "gap": rounded(sub_cut - sc, 1) if sc is not None else None,
-                        })
-                missing.sort(key=lambda x: -(x["gap"] if x["gap"] is not None else 999))
-                candidates.append({
-                    "id": s["id"],
-                    "name": s["name"],
-                    "source_row": s.get("source_row"),
-                    "total": s["total"],
-                    "rank": s["rank"],
-                    "score_gap": gap,
-                    "missing_subjects": missing,
-                    "single_lame": len(missing) == 1,
-                })
-        candidates.sort(key=lambda x: (not x["single_lame"], x["score_gap"], x["rank"] or 999999))
-        return candidates[:15]
+    line_score = ev["total_cutoff"]["score"]
+    if line_score is None:
+        return []
+    rank_limit = ev["k"] + max(borderline_band, 1)
+    candidates = []
+    for s in curr_cls_active:
+        if s["id"] in ev["elite_ids"]:
+            continue
+        gap = rounded(line_score - s["total"], 1)
+        if gap <= 0:
+            continue
+        if (s["rank"] is not None and s["rank"] <= rank_limit) or gap <= 20:
+            missing = []
+            for sub in total_subjects:
+                sub_cut = ev["subject_cutoffs"][sub]["score"]
+                sc = s["scores"].get(sub)
+                if sub_cut is not None and (sc is None or sc < sub_cut):
+                    missing.append({
+                        "subject": sub,
+                        "score": sc,
+                        "cutoff": sub_cut,
+                        "gap": rounded(sub_cut - sc, 1) if sc is not None else None,
+                    })
+            missing.sort(key=lambda x: -(x["gap"] if x["gap"] is not None else 999))
+            candidates.append({
+                "id": s["id"],
+                "name": s["name"],
+                "source_row": s.get("source_row"),
+                "total": s["total"],
+                "rank": s["rank"],
+                "score_gap": gap,
+                "missing_subjects": missing,
+                "single_lame": len(missing) == 1,
+            })
+    candidates.sort(key=lambda x: (not x["single_lame"], x["score_gap"], x["rank"] or 999999))
+    return candidates[:15]
 
-    borderline_high = make_borderline(curr_ev_high, 0.12)
-    borderline_main = make_borderline(curr_ev_main, 0.14)
 
+def _flow(c: _ClassContext):
+    """Movement across both lines since the previous exam, with drop alerts and breakthroughs."""
+    grade_exams, curr_analysis, high_ratio, main_ratio = c.grade_exams, c.curr_analysis, c.high_ratio, c.main_ratio
+    shift_threshold, evals_by_exam, prev_tl, curr_ev_high = c.shift_threshold, c.evals_by_exam, c.prev_tl, c.curr_ev_high
+    curr_ev_main, curr_cls_active = c.curr_ev_main, c.curr_cls_active
     # Dual-line flow matrix + drop alerts + breakthroughs (previous exam -> current exam)
     flow = {"available": False, "reason": "至少导入两场同年级考试并包含稳定学号或姓名后，可追踪双线人员流动。"}
     drop_alerts = []
@@ -574,7 +719,12 @@ def build_class_brief(
             }
         else:
             flow = {"available": False, "reason": "当前或上次考试缺少稳定学号/姓名，无法追踪跨次人员流动。"}
+    return flow, drop_alerts, breakthroughs
 
+
+def _persistent_weak(c: _ClassContext):
+    """Students whose same subject was among their weakest in at least two of the last three exams."""
+    grade_exams, target_index, curr_cls_active = c.grade_exams, c.target_index, c.curr_cls_active
     # Persistent weak subjects across recent up to 3 exams ending at target_index
     persistent_weak = []
     recent_slice = grade_exams[max(0, target_index - 2): target_index + 1]
@@ -613,7 +763,13 @@ def build_class_brief(
                     })
         persistent_weak.sort(key=lambda x: (-x["hits"], x["rank"] or 999999))
         persistent_weak = persistent_weak[:15]
+    return persistent_weak
 
+
+def _template2(c: _ClassContext):
+    """Data for print template 2: subject statistics matrix and weak-subject counts per rank cutoff."""
+    curr_analysis, weak_rank_index, weak_cutoffs, curr_tl = c.curr_analysis, c.weak_rank_index, c.weak_cutoffs, c.curr_tl
+    curr_cls_active = c.curr_cls_active
     # Template 2 current subject statistics matrix (rows: 实考/均分/最高/最低/前100..500)
     curr_subject_matrix = {
         "subjects": curr_analysis["subjects"],
@@ -642,7 +798,12 @@ def build_class_brief(
             "counts": {sub: counts.get(sub, 0) for sub in curr_analysis["subjects"]},
             "total": sum(counts.values()),
         })
+    return curr_subject_matrix, weak_summary_rows
 
+
+def _mentor_list(c: _ClassContext):
+    """Students whose total rank falls inside the configured mentor range."""
+    mentor_range, curr_cls_active = c.mentor_range, c.curr_cls_active
     # Mentor list (导师制名单：总分名次落在 mentor_range 内)
     mentor_list = []
     if mentor_range and len(mentor_range) == 2:
@@ -658,10 +819,16 @@ def build_class_brief(
                     "weak": [w["subject"] for w in (s.get("weak") or [])[:2]],
                 })
         mentor_list.sort(key=lambda x: (x["rank"] or 999999, x["name"]))
+    return mentor_list
 
-    # Generate diagnostic tags & pointed leadership talking points
-    high_pct_label = f"{high_ratio * 100:g}%"
-    main_pct_label = f"{main_ratio * 100:g}%"
+
+def _headline(c: _ClassContext, subject_diagnosis, borderline_high, borderline_main, distribution):
+    """Headline numbers, diagnostic tags and leadership talking points."""
+    bottom20_count, bottom20_rate, dist_shape = (
+        distribution["bottom20_count"], distribution["bottom20_rate"], distribution["shape"]
+    )
+    cls, high_ratio, main_ratio, high_pct_label = c.cls, c.high_ratio, c.main_ratio, c.high_pct_label
+    main_pct_label, curr_tl, prev_tl, entry_tl = c.main_pct_label, c.curr_tl, c.prev_tl, c.entry_tl
     h_delta_prev = _diff(curr_tl["high_count"], prev_tl["high_count"], 0) if prev_tl else None
     m_delta_prev = _diff(curr_tl["main_count"], prev_tl["main_count"], 0) if prev_tl else None
     h_delta_entry = _diff(curr_tl["high_count"], entry_tl["high_count"], 0) if entry_tl else None
@@ -775,8 +942,12 @@ def build_class_brief(
         "tags": tags,
         "talking_points": talking_points,
     }
+    return headline
 
-    # Build per-student comparison vs selected baseline exam (defaults to immediate previous exam)
+
+def _comparison_baseline(c: _ClassContext, compare_exam_id):
+    """The exam each student is compared with (chosen, else the previous one) and its reliable students."""
+    grade_exams, curr_info, curr_analysis, prev_tl = c.grade_exams, c.curr_info, c.curr_analysis, c.prev_tl
     default_prev_id = prev_tl["exam_id"] if prev_tl is not None else None
     compare_options = [
         {
@@ -812,11 +983,16 @@ def build_class_brief(
             if s.get("eligible") and s.get("identity_reliable")
         }
         compare_common_subs = [sub for sub in curr_analysis["subjects"] if sub in c_analysis["subjects"]]
+    return {"options": compare_options, "exam": chosen_compare_tuple, "info": compare_info, "by_id": compare_by_id, "common_subjects": compare_common_subs}
 
-    persistent_by_student: dict[str, set[str]] = {}
-    for pw in persistent_weak:
-        persistent_by_student.setdefault(pw["id"], set()).add(pw["subject"])
 
+def _student_comparison(c: _ClassContext, baseline, borderline_high, borderline_main, mentor_list, drop_alerts, persistent_by_student):
+    """Per-student change versus the baseline exam, with list memberships for the UI filters."""
+    compare_options, compare_info, compare_by_id, compare_common_subs = (
+        baseline["options"], baseline["info"], baseline["by_id"], baseline["common_subjects"]
+    )
+    curr_rules, high_pct_label, main_pct_label, shift_threshold = c.curr_rules, c.high_pct_label, c.main_pct_label, c.shift_threshold
+    curr_ev_high, curr_ev_main, curr_cls_active = c.curr_ev_high, c.curr_ev_main, c.curr_cls_active
     bh_ids = {x["id"] for x in borderline_high}
     bm_ids = {x["id"] for x in borderline_main}
     mentor_ids = {x["id"] for x in mentor_list}
@@ -939,47 +1115,14 @@ def build_class_brief(
         "avg_rank_gain": rounded(sum(rank_gains_list) / len(rank_gains_list), 1) if rank_gains_list else None,
         "rows": student_comp_rows,
     }
+    return student_comparison
 
-    # Build privacy-safe multi-tier (A1/A2/B1/B2/C1/C2) teacher lever profile — ZERO raw scores, ZERO exact ranks!
-    raw_bounds = curr_rules.get("level_bounds") or [
-        {"label": "A1", "ratio": 0.18}, {"label": "A2", "ratio": 0.30},
-        {"label": "B1", "ratio": 0.55}, {"label": "B2", "ratio": 0.80},
-        {"label": "C1", "ratio": 0.90}, {"label": "C2", "ratio": 1.0},
-    ]
-    tier_pairs = []
-    for item in raw_bounds:
-        if isinstance(item, dict) and item.get("label") and item.get("ratio") is not None:
-            tier_pairs.append((str(item["label"]), float(item["ratio"])))
-        elif isinstance(item, (list, tuple)) and len(item) >= 2:
-            tier_pairs.append((str(item[0]), float(item[1])))
-    if not tier_pairs:
-        tier_pairs = [("A1", 0.18), ("A2", 0.30), ("B1", 0.55), ("B2", 0.80), ("C1", 0.90), ("C2", 1.0)]
-    tiers = [lbl for lbl, _ in tier_pairs]
-    tier_index = {lbl: idx for idx, lbl in enumerate(tiers)}
-    tier_expected: dict[str, float] = {}
-    prev_cum = 0.0
-    for lbl, cum in tier_pairs:
-        tier_expected[lbl] = rounded((cum - prev_cum) * 100.0, 1)
-        prev_cum = cum
 
-    a_tiers = [t for t in tiers if t.upper().startswith("A")] or tiers[:max(1, min(2, len(tiers)))]
-    a_set = set(a_tiers)
-    c_tiers = [t for t in tiers if t.upper().startswith("C")] or tiers[max(1, len(tiers) - 2):]
-    c_set = set(c_tiers)
-    good_set = set(a_tiers) | {t for t in tiers if t.upper() in ("B1", "B")}
-    if len(good_set) == len(tiers) and len(tiers) > 2:
-        good_set = set(tiers[: (len(tiers) + 1) // 2])
-    top_tier = tiers[0] if tiers else "A1"
-    second_tier = tiers[1] if len(tiers) > 1 else top_tier
-
-    # Compute rank boundary per tier internally ONLY to identify "升档临界" without ever exposing scores/ranks
-    grade_n = int(curr_analysis["summary"]["participants"] or 0)
-    tier_upper_rank: dict[str, int] = {}
-    rounding_mode = curr_rules.get("cutoff_rounding", "floor")
-    for lbl, cum in tier_pairs:
-        tier_upper_rank[lbl] = rank_position(grade_n, cum, rounding_mode) if grade_n else 0
-    push_margin = max(12, min(borderline_band, max(12, int(grade_n * 0.05)))) if grade_n else 15
-
+def _total_distribution(c: _ClassContext, baseline):
+    """Class share per total-score tier versus the grade-wide expectation, and the resulting structure label."""
+    chosen_compare_tuple = baseline["exam"]
+    cls, curr_cls_active, tiers, tier_expected = c.cls, c.curr_cls_active, c.tiers, c.tier_expected
+    a_set, c_set = c.a_set, c.c_set
     curr_level_counts = Counter((s.get("levels") or {}).get("总分") for s in curr_cls_active)
     prev_cls_active = []
     if chosen_compare_tuple is not None:
@@ -1018,7 +1161,14 @@ def build_class_brief(
         structure_tag = "纺锤偏中 · 缺拔高冲优"
     else:
         structure_tag = "结构均衡"
+    return total_distribution, structure_tag
 
+
+def _subject_synergy(c: _ClassContext):
+    """Per-subject tier counts, total-A/subject-non-A mismatches and four classroom teaching groups (no scores)."""
+    cls, curr_analysis, curr_teachers_map, curr_cls_active = c.cls, c.curr_analysis, c.curr_teachers_map, c.curr_cls_active
+    tiers, a_set, c_tiers, c_set = c.tiers, c.a_set, c.c_tiers, c.c_set
+    good_set, top_tier, second_tier = c.good_set, c.top_tier, c.second_tier
     # Subject desensitized synergy + 4-tier classroom teaching groups (NO mean, NO cutoff, NO rank)
     subject_synergy = []
     for sub in curr_analysis["subjects"]:
@@ -1063,160 +1213,246 @@ def build_class_brief(
                 {"id": "support", "label": f"基础兜底组（{'/'.join(c_tiers)}）", "hint": "抓核心概念、基础题面批与信心建立", "names": grp_support},
             ],
         })
+    return subject_synergy
 
-    # Per-student zero-score, zero-rank teacher levers (sorted by tier + name so row position never reveals exact rank!)
+
+def _lever_status(comp_rec, level_step, shift_threshold):
+    """Qualitative trend signal from tier steps and big rank swings (never exposes the rank itself)."""
+    # Qualitative status signal (derived internally without leaking any numeric rank!)
+    rk_gain = comp_rec.get("rank_gain")
+    if (level_step is not None and level_step >= 2) or (level_step is not None and level_step >= 1 and comp_rec.get("is_big_gain")) or comp_rec.get("is_big_gain"):
+        status_code, status_label = "surge", "🚀 显著跃升"
+    elif (level_step is not None and level_step <= -2) or (level_step is not None and level_step <= -1 and comp_rec.get("is_big_drop")) or comp_rec.get("is_big_drop"):
+        status_code, status_label = "slide", "⚠️ 明显滑坡·优先谈心"
+    elif (level_step is not None and level_step > 0) or (rk_gain is not None and rk_gain >= max(15, shift_threshold // 3)):
+        status_code, status_label = "rise", "↗ 稳步上行"
+    elif (level_step is not None and level_step < 0) or (rk_gain is not None and rk_gain <= -max(15, shift_threshold // 3)):
+        status_code, status_label = "dip", "↘ 略有回落"
+    else:
+        status_code, status_label = "steady", "● 稳定守档"
+    return status_code, status_label
+
+
+def _push_target(curr_idx, tiers, tier_upper_rank, curr_analysis, cs, push_margin, tier_index):
+    """Next-tier target when the student is within the push margin of its bound, with blocking subjects."""
+    # Upper-tier push target ("临门一脚" — without revealing exact rank or score gap!)
+    push_target = None
+    if curr_idx > 0 and curr_idx < len(tiers) and cs.get("rank") is not None:
+        target_lvl = tiers[curr_idx - 1]
+        upper_bound_rank = tier_upper_rank.get(target_lvl, 0)
+        if upper_bound_rank > 0 and cs["rank"] <= upper_bound_rank + push_margin:
+            target_idx = curr_idx - 1
+            blocks = []
+            for sub in curr_analysis["subjects"]:
+                sl = (cs.get("levels") or {}).get(sub)
+                if sl in tier_index and tier_index[sl] > target_idx:
+                    blocks.append({"subject": sub, "level": sl, "gap_steps": tier_index[sl] - target_idx})
+            blocks.sort(key=lambda x: -x["gap_steps"])
+            push_target = {
+                "target_level": target_lvl,
+                "label": f"冲 {target_lvl}",
+                "single_block": len(blocks) == 1,
+                "block_subjects": [f"{b['subject']}({b['level']})" for b in blocks[:2]],
+            }
+    return push_target
+
+
+def _drag_and_strength(persistent_subjects, curr_analysis, curr_idx, tier_index, tiers, comp_rec, cs):
+    """Subjects lagging behind / leading the total tier; falls back to the weakest subjects."""
+    # Drag subjects (sub level strictly worse than total level, prioritizing >= 2 steps & persistent)
+    prev_weak_names = set(comp_rec.get("prev_weak") or [])
+    persist_set = persistent_subjects | prev_weak_names
+    drag_list = []
+    strength_list = []
+    sub_lvls_map = {}
+    for sub in curr_analysis["subjects"]:
+        sl = (cs.get("levels") or {}).get(sub)
+        if not sl:
+            continue
+        sub_lvls_map[sub] = sl
+        s_idx = tier_index.get(sl, len(tiers))
+        step_diff = s_idx - curr_idx  # positive = subject lags behind total tier
+        if step_diff >= 1:
+            drag_list.append({
+                "subject": sub,
+                "level": sl,
+                "drag_steps": step_diff,
+                "persistent": sub in persist_set,
+            })
+        elif step_diff <= 0:
+            strength_list.append({"subject": sub, "level": sl, "lead_steps": -step_diff})
+    drag_list.sort(key=lambda x: (-x["drag_steps"], not x["persistent"], x["subject"]))
+    # If no subject lags in tier (e.g. all C2), fall back to top 2 weak subjects with their levels (zero scores!)
+    if not drag_list:
+        for w in (cs.get("weak") or [])[:2]:
+            sub = w["subject"]
+            sl = sub_lvls_map.get(sub)
+            if sl:
+                drag_list.append({
+                    "subject": sub,
+                    "level": sl,
+                    "drag_steps": 0,
+                    "persistent": sub in persist_set,
+                })
+    strength_list.sort(key=lambda x: (-x["lead_steps"], tier_index.get(x["level"], 99), x["subject"]))
+    return drag_list, strength_list, sub_lvls_map
+
+
+def _lever_driver(ps, compare_common_subs, status_code, tier_index, cs):
+    """Which subjects changed tier most versus the baseline, in words."""
+    # Qualitative driver (no numeric rank delta!)
+    driver_parts = []
+    if ps and compare_common_subs:
+        sub_step_drops = []
+        sub_step_ups = []
+        for sub in compare_common_subs:
+            pl = (ps.get("levels") or {}).get(sub)
+            cl = (cs.get("levels") or {}).get(sub)
+            if pl in tier_index and cl in tier_index:
+                sd = tier_index[pl] - tier_index[cl]  # >0 improved, <0 dropped
+                if sd < 0:
+                    sub_step_drops.append((abs(sd), sub))
+                elif sd > 0:
+                    sub_step_ups.append((sd, sub))
+        sub_step_drops.sort(reverse=True)
+        sub_step_ups.sort(reverse=True)
+        if status_code in ("slide", "dip") and sub_step_drops:
+            driver_parts.append("、".join(s for _, s in sub_step_drops[:2]) + "降档")
+        elif status_code in ("surge", "rise") and sub_step_ups:
+            driver_parts.append("、".join(s for _, s in sub_step_ups[:2]) + "升档")
+        elif sub_step_drops and sub_step_drops[0][0] >= 2:
+            driver_parts.append(f"{sub_step_drops[0][1]}降档明显")
+        elif sub_step_ups and sub_step_ups[0][0] >= 2:
+            driver_parts.append(f"{sub_step_ups[0][1]}升档明显")
+    driver_text = "；".join(driver_parts) if driver_parts else ("各科均衡" if ps else "—")
+    return driver_text
+
+
+def _student_lever(c: _ClassContext, cs: dict, ps: dict | None, comp_rec: dict, persistent_subjects: set, compare_common_subs: list) -> dict:
+    """One student's tier movement, status signal, push target, drag/strength subjects and driver (no scores, no ranks)."""
+    curr_analysis, shift_threshold, tiers = c.curr_analysis, c.shift_threshold, c.tiers
+    tier_index, tier_upper_rank, push_margin = c.tier_index, c.tier_upper_rank, c.push_margin
+    sid = cs["id"]
+    lvl = (cs.get("levels") or {}).get("总分") or (tiers[-1] if tiers else "—")
+    abc = (cs.get("grades") or {}).get("总分") or "—"
+    curr_idx = tier_index.get(lvl, len(tiers))
+
+    prev_lvl = (ps.get("levels") or {}).get("总分") if ps else None
+    prev_idx = tier_index.get(prev_lvl) if prev_lvl in tier_index else None
+
+    level_step = (prev_idx - curr_idx) if (prev_idx is not None and curr_idx < len(tiers)) else None
+    if level_step is not None:
+        if level_step > 0:
+            transition_text = f"{prev_lvl}→{lvl}（升{level_step}档）"
+        elif level_step < 0:
+            transition_text = f"{prev_lvl}→{lvl}（降{abs(level_step)}档）"
+        else:
+            transition_text = f"守档（{lvl}）"
+    else:
+        transition_text = "—"
+
+    status_code, status_label = _lever_status(comp_rec, level_step, shift_threshold)
+    push_target = _push_target(curr_idx, tiers, tier_upper_rank, curr_analysis, cs, push_margin, tier_index)
+    drag_list, strength_list, sub_lvls_map = _drag_and_strength(persistent_subjects, curr_analysis, curr_idx, tier_index, tiers, comp_rec, cs)
+    driver_text = _lever_driver(ps, compare_common_subs, status_code, tier_index, cs)
+
+    is_drag = any(d["drag_steps"] >= 2 or d["persistent"] for d in drag_list)
+    return {
+        "id": sid,
+        "name": cs["name"],
+        "level": lvl,
+        "abc": abc,
+        "prev_level": prev_lvl,
+        "level_step": level_step,
+        "transition_text": transition_text,
+        "status_code": status_code,
+        "status_label": status_label,
+        "push_target": push_target,
+        "drag_subjects": drag_list[:3],
+        "strength_subjects": strength_list[:2],
+        "driver_text": driver_text,
+        "subject_levels": sub_lvls_map,
+        "is_slide": status_code in ("slide", "dip") or (level_step is not None and level_step < 0),
+        "is_push": push_target is not None,
+        "is_drag": is_drag,
+        "is_surge": status_code in ("surge", "rise") or (level_step is not None and level_step > 0),
+    }
+
+
+def _student_levers(c: _ClassContext, baseline, persistent_by_student, student_comp_rows):
+    """Per-student teaching levers plus class-level tier movement counts versus the baseline exam."""
+    compare_by_id, compare_common_subs = baseline["by_id"], baseline["common_subjects"]
+    tier_index = c.tier_index
     up_count = same_count = down_count = 0
     flow_pair_counts = Counter()
     student_levers = []
     comp_by_sid = {r["id"]: r for r in student_comp_rows}
-
-    for cs in curr_cls_active:
+    for cs in c.curr_cls_active:
         sid = cs["id"]
-        lvl = (cs.get("levels") or {}).get("总分") or (tiers[-1] if tiers else "—")
-        abc = (cs.get("grades") or {}).get("总分") or "—"
-        curr_idx = tier_index.get(lvl, len(tiers))
-
         ps = compare_by_id.get(sid) if cs.get("identity_reliable") else None
-        prev_lvl = (ps.get("levels") or {}).get("总分") if ps else None
-        prev_idx = tier_index.get(prev_lvl) if prev_lvl in tier_index else None
-
-        level_step = (prev_idx - curr_idx) if (prev_idx is not None and curr_idx < len(tiers)) else None
-        if level_step is not None:
-            if level_step > 0:
+        lever = _student_lever(c, cs, ps, comp_by_sid.get(sid) or {}, persistent_by_student.get(sid, set()), compare_common_subs)
+        step = lever["level_step"]
+        if step is not None:
+            if step > 0:
                 up_count += 1
-                flow_pair_counts[f"{prev_lvl}→{lvl}"] += 1
-                transition_text = f"{prev_lvl}→{lvl}（升{level_step}档）"
-            elif level_step < 0:
+            elif step < 0:
                 down_count += 1
-                flow_pair_counts[f"{prev_lvl}→{lvl}"] += 1
-                transition_text = f"{prev_lvl}→{lvl}（降{abs(level_step)}档）"
             else:
                 same_count += 1
-                transition_text = f"守档（{lvl}）"
-        else:
-            transition_text = "—"
-
-        # Qualitative status signal (derived internally without leaking any numeric rank!)
-        comp_rec = comp_by_sid.get(sid) or {}
-        rk_gain = comp_rec.get("rank_gain")
-        if (level_step is not None and level_step >= 2) or (level_step is not None and level_step >= 1 and comp_rec.get("is_big_gain")) or comp_rec.get("is_big_gain"):
-            status_code, status_label = "surge", "🚀 显著跃升"
-        elif (level_step is not None and level_step <= -2) or (level_step is not None and level_step <= -1 and comp_rec.get("is_big_drop")) or comp_rec.get("is_big_drop"):
-            status_code, status_label = "slide", "⚠️ 明显滑坡·优先谈心"
-        elif (level_step is not None and level_step > 0) or (rk_gain is not None and rk_gain >= max(15, shift_threshold // 3)):
-            status_code, status_label = "rise", "↗ 稳步上行"
-        elif (level_step is not None and level_step < 0) or (rk_gain is not None and rk_gain <= -max(15, shift_threshold // 3)):
-            status_code, status_label = "dip", "↘ 略有回落"
-        else:
-            status_code, status_label = "steady", "● 稳定守档"
-
-        # Upper-tier push target ("临门一脚" — without revealing exact rank or score gap!)
-        push_target = None
-        if curr_idx > 0 and curr_idx < len(tiers) and cs.get("rank") is not None:
-            target_lvl = tiers[curr_idx - 1]
-            upper_bound_rank = tier_upper_rank.get(target_lvl, 0)
-            if upper_bound_rank > 0 and cs["rank"] <= upper_bound_rank + push_margin:
-                target_idx = curr_idx - 1
-                blocks = []
-                for sub in curr_analysis["subjects"]:
-                    sl = (cs.get("levels") or {}).get(sub)
-                    if sl in tier_index and tier_index[sl] > target_idx:
-                        blocks.append({"subject": sub, "level": sl, "gap_steps": tier_index[sl] - target_idx})
-                blocks.sort(key=lambda x: -x["gap_steps"])
-                push_target = {
-                    "target_level": target_lvl,
-                    "label": f"冲 {target_lvl}",
-                    "single_block": len(blocks) == 1,
-                    "block_subjects": [f"{b['subject']}({b['level']})" for b in blocks[:2]],
-                }
-
-        # Drag subjects (sub level strictly worse than total level, prioritizing >= 2 steps & persistent)
-        prev_weak_names = set(comp_rec.get("prev_weak") or [])
-        persist_set = persistent_by_student.get(sid, set()) | prev_weak_names
-        drag_list = []
-        strength_list = []
-        sub_lvls_map = {}
-        for sub in curr_analysis["subjects"]:
-            sl = (cs.get("levels") or {}).get(sub)
-            if not sl:
-                continue
-            sub_lvls_map[sub] = sl
-            s_idx = tier_index.get(sl, len(tiers))
-            step_diff = s_idx - curr_idx  # positive = subject lags behind total tier
-            if step_diff >= 1:
-                drag_list.append({
-                    "subject": sub,
-                    "level": sl,
-                    "drag_steps": step_diff,
-                    "persistent": sub in persist_set,
-                })
-            elif step_diff <= 0:
-                strength_list.append({"subject": sub, "level": sl, "lead_steps": -step_diff})
-        drag_list.sort(key=lambda x: (-x["drag_steps"], not x["persistent"], x["subject"]))
-        # If no subject lags in tier (e.g. all C2), fall back to top 2 weak subjects with their levels (zero scores!)
-        if not drag_list:
-            for w in (cs.get("weak") or [])[:2]:
-                sub = w["subject"]
-                sl = sub_lvls_map.get(sub)
-                if sl:
-                    drag_list.append({
-                        "subject": sub,
-                        "level": sl,
-                        "drag_steps": 0,
-                        "persistent": sub in persist_set,
-                    })
-        strength_list.sort(key=lambda x: (-x["lead_steps"], tier_index.get(x["level"], 99), x["subject"]))
-
-        # Qualitative driver (no numeric rank delta!)
-        driver_parts = []
-        if ps and compare_common_subs:
-            sub_step_drops = []
-            sub_step_ups = []
-            for sub in compare_common_subs:
-                pl = (ps.get("levels") or {}).get(sub)
-                cl = (cs.get("levels") or {}).get(sub)
-                if pl in tier_index and cl in tier_index:
-                    sd = tier_index[pl] - tier_index[cl]  # >0 improved, <0 dropped
-                    if sd < 0:
-                        sub_step_drops.append((abs(sd), sub))
-                    elif sd > 0:
-                        sub_step_ups.append((sd, sub))
-            sub_step_drops.sort(reverse=True)
-            sub_step_ups.sort(reverse=True)
-            if status_code in ("slide", "dip") and sub_step_drops:
-                driver_parts.append("、".join(s for _, s in sub_step_drops[:2]) + "降档")
-            elif status_code in ("surge", "rise") and sub_step_ups:
-                driver_parts.append("、".join(s for _, s in sub_step_ups[:2]) + "升档")
-            elif sub_step_drops and sub_step_drops[0][0] >= 2:
-                driver_parts.append(f"{sub_step_drops[0][1]}降档明显")
-            elif sub_step_ups and sub_step_ups[0][0] >= 2:
-                driver_parts.append(f"{sub_step_ups[0][1]}升档明显")
-        driver_text = "；".join(driver_parts) if driver_parts else ("各科均衡" if ps else "—")
-
-        is_drag = any(d["drag_steps"] >= 2 or d["persistent"] for d in drag_list)
-        student_levers.append({
-            "id": sid,
-            "name": cs["name"],
-            "level": lvl,
-            "abc": abc,
-            "prev_level": prev_lvl,
-            "level_step": level_step,
-            "transition_text": transition_text,
-            "status_code": status_code,
-            "status_label": status_label,
-            "push_target": push_target,
-            "drag_subjects": drag_list[:3],
-            "strength_subjects": strength_list[:2],
-            "driver_text": driver_text,
-            "subject_levels": sub_lvls_map,
-            "is_slide": status_code in ("slide", "dip") or (level_step is not None and level_step < 0),
-            "is_push": push_target is not None,
-            "is_drag": is_drag,
-            "is_surge": status_code in ("surge", "rise") or (level_step is not None and level_step > 0),
-        })
+            if step != 0:
+                flow_pair_counts[f"{lever['prev_level']}→{lever['level']}"] += 1
+        student_levers.append(lever)
 
     # CRITICAL PRIVACY INVARIANT: Sort by (tier_index, name), NEVER by exact score or rank!
     student_levers.sort(key=lambda x: (tier_index.get(x["level"], 99), x["name"]))
+    return student_levers, (up_count, same_count, down_count), flow_pair_counts
+
+
+def build_class_brief(
+    grade_exams: list[tuple[dict, dict, dict]],
+    target_exam_id: str,
+    class_name: str,
+    *,
+    high_ratio: float | None = None,
+    main_ratio: float | None = None,
+    compare_exam_id: str | None = None,
+) -> dict:
+    """Build a complete dual-line class brief from real saved exam analyses.
+
+    grade_exams: chronologically ordered list of (exam_summary, analysis, teachers_by_class).
+    """
+    c = _class_context(grade_exams, target_exam_id, class_name, high_ratio, main_ratio)
+    cls, curr_info, curr_analysis, curr_rules, curr_tl = c.cls, c.curr_info, c.curr_analysis, c.curr_rules, c.curr_tl
+    high_ratio, main_ratio, timeline = c.high_ratio, c.main_ratio, c.timeline
+
+    distribution = _distribution(c)
+    subject_diagnosis = _subject_diagnosis(c)
+    borderline_high = _borderline(c, c.curr_ev_high)
+    borderline_main = _borderline(c, c.curr_ev_main)
+    flow, drop_alerts, breakthroughs = _flow(c)
+    persistent_weak = _persistent_weak(c)
+    curr_subject_matrix, weak_summary_rows = _template2(c)
+    mentor_list = _mentor_list(c)
+    headline = _headline(c, subject_diagnosis, borderline_high, borderline_main, distribution)
+
+    baseline = _comparison_baseline(c, compare_exam_id)
+    persistent_by_student: dict[str, set[str]] = {}
+    for pw in persistent_weak:
+        persistent_by_student.setdefault(pw["id"], set()).add(pw["subject"])
+    student_comparison = _student_comparison(
+        c, baseline, borderline_high, borderline_main, mentor_list, drop_alerts, persistent_by_student
+    )
+    student_comp_rows = student_comparison["rows"]
+
+    total_distribution, structure_tag = _total_distribution(c, baseline)
+    subject_synergy = _subject_synergy(c)
+    student_levers, (up_count, same_count, down_count), flow_pair_counts = _student_levers(
+        c, baseline, persistent_by_student, student_comp_rows
+    )
+    tiers, a_tiers, c_tiers, compare_info = c.tiers, c.a_tiers, c.c_tiers, baseline["info"]
+    borderline_band, shift_threshold, warn_gap_pct = c.borderline_band, c.shift_threshold, c.warn_gap_pct
+    weak_rank_index, mentor_range, all_subjects = c.weak_rank_index, c.mentor_range, c.all_subjects
+    leader_top_cols, teacher_top_cols = c.leader_top_cols, c.teacher_top_cols
 
     level_profile = {
         "tiers": tiers,

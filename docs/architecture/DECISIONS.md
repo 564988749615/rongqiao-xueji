@@ -206,3 +206,19 @@ API 回放与改前逐字一致。
 能满足“先依赖后使用”的加载顺序即证明依赖图无环。
 
 **防回归**：`BrowserLayeringRules`。
+
+## ADR-019 班情分析按分节拆分；函数复杂度设上限（已采纳，修订 P-4）
+
+**背景**：`build_class_brief` 单函数约 1,100 行、圈复杂度 434（次高的函数为 95）；十余个分节靠约 40 个共享局部变量串联，
+改任意一节都要通读全函数，多个 Agent 也无法并行修改不同分节。此前以“深模块不必强拆”为由暂缓（P-4）；在具备逐字节验证手段后实施。
+
+**决策**：以 AST 数据流分析求出每节真实的输入/输出后机械拆分（节内代码逐字搬移）：
+`_ClassContext`（一次构建、只读：口径、时间线、各场比例评估、本班名单、等级档位）+ 各节函数
+（`_distribution`、`_subject_diagnosis`、`_borderline`、`_flow`、`_persistent_weak`、`_template2`、`_mentor_list`、`_headline`、
+`_comparison_baseline`、`_student_comparison`、`_total_distribution`、`_subject_synergy`、`_student_levers` / `_student_lever`
+及其四项判断），`build_class_brief` 只负责组装。
+
+**验证**：264 份班情（首场/中间/末场 × 22 班 × 自定义与互换比例、指定对比考试、导师区间、任课教师）与原实现 JSON 完全一致；
+错误路径一致；API 回放与浏览器验收通过。模块内最大复杂度由 434 降至 69。
+
+**防回归**：`ComplexityRules`（任何函数复杂度 ≤ 110，只降不升；对原实现报 448）。

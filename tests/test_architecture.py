@@ -303,6 +303,32 @@ class SharedStateRules(unittest.TestCase):
         self.assertEqual(offenders(rule), [], 'Module state is rebound only by its owner module (store.DATA by tests).')
 
 
+class ComplexityRules(unittest.TestCase):
+    """ADR-019: no function may grow back into a multi-hundred-branch monster (class brief was 434)."""
+
+    CEILING = 110  # just above today's maximum (engine.analyze); lower it as hotspots are split, never raise it
+
+    @staticmethod
+    def complexity(fn) -> int:
+        n = 1
+        for x in ast.walk(fn):
+            if isinstance(x, (ast.If, ast.For, ast.While, ast.IfExp, ast.ExceptHandler)):
+                n += 1
+            elif isinstance(x, ast.BoolOp):
+                n += len(x.values) - 1
+            elif isinstance(x, ast.comprehension):
+                n += 1 + len(x.ifs)
+        return n
+
+    def test_function_complexity_ceiling(self):
+        def rule(path, tree):
+            for node in ast.walk(tree):
+                if isinstance(node, ast.FunctionDef) and self.complexity(node) > self.CEILING:
+                    yield node.lineno, f'{node.name} complexity {self.complexity(node)} > {self.CEILING}'
+
+        self.assertEqual(offenders(rule), [], 'Split the function into named steps (see class_brief.py sections).')
+
+
 class LoggingRules(unittest.TestCase):
     """ADR-013: diagnostics go through server.log; domain modules never print (they raise ValueError)."""
 
