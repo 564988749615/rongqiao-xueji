@@ -183,6 +183,14 @@ class S3StoreTests(LiveServerTestCase):
             s3_store.RETRY_DELAYS = original
             self.s3_state.fail_next = []
 
+    def test_unreachable_endpoint_fails_fast_without_retry(self):
+        import time as _time
+        cfg = dict(self._direct_cfg(), endpoint='http://127.0.0.1:9')  # nothing listens on the discard port
+        started = _time.monotonic()
+        with self.assertRaisesRegex(ValueError, '无法连接到对象存储服务'):
+            s3_store.list_snapshots(cfg)
+        self.assertLess(_time.monotonic() - started, 1.5)
+
     def test_permanent_failures_are_not_retried(self):
         self.s3_state.fail_next = [403]
         self.s3_state.requests = 0

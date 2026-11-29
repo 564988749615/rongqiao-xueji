@@ -13,6 +13,7 @@ import hashlib
 import hmac
 import json
 import re
+import socket
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlparse
@@ -275,23 +276,31 @@ def _request(
     content_type: str | None = None,
     timeout: int = DEFAULT_TIMEOUT,
 ) -> tuple[int, dict[str, str], bytes]:
-    """Signed request with bounded retry on transient failures; errors become user-facing ValueError."""
+    """Signed request with bounded retry on transient failures; errors become user-facing ValueError.
+
+    Retried: throttling / 5xx responses and dropped connections. Not retried: timeouts (would multiply
+    the wait), DNS / refused / TLS errors (permanent until the user fixes the config) and other 4xx.
+    """
     for attempt in range(len(RETRY_DELAYS) + 1):
         last = attempt == len(RETRY_DELAYS)
         try:
             return _send_once(cfg, method, key, query=query, body=body, content_type=content_type, timeout=timeout)
         except HTTPError as exc:
             if exc.code in _TRANSIENT_STATUS and not last:
+                exc.close()
                 time.sleep(RETRY_DELAYS[attempt])
                 continue
             raise ValueError(_http_error_message(exc)) from exc
-        except (URLError, TimeoutError) as exc:
-            if not last:
+        except (TimeoutError, socket.timeout) as exc:
+            raise ValueError('连接对象存储超时，请检查网络后重试。') from exc
+        except (URLError, ConnectionResetError) as exc:
+            reason = getattr(exc, 'reason', exc)
+            if isinstance(reason, (TimeoutError, socket.timeout)):
+                raise ValueError('连接对象存储超时，请检查网络后重试。') from exc
+            if isinstance(reason, ConnectionResetError) and not last:
                 time.sleep(RETRY_DELAYS[attempt])
                 continue
-            if isinstance(exc, URLError):
-                raise ValueError(f'无法连接到对象存储服务，请检查网络或 Endpoint 地址：{exc.reason}') from exc
-            raise ValueError('连接对象存储超时，请检查网络后重试。') from exc
+            raise ValueError(f'无法连接到对象存储服务，请检查网络或 Endpoint 地址：{reason}') from exc
     raise AssertionError('unreachable')
 
 
