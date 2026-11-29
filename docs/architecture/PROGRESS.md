@@ -238,3 +238,4 @@ tests/check.sh --ui            # 另加 5 套浏览器验收（需本机 Chrome 
 
 ### 批次 23 · 前端动作分发表（ADR-020）
 - `switch` → `ACTIONS` 表，语法树逐一比对一致；ESLint 复杂度上限 65 纳入 `check.sh`。
+- jscpd（含 CSS/HTML，最低 4 行阈值）复扫：消除 leader-rules.js 两处局部重复；剩余命中仅为模块前导样板与 S3 参数列表，非逻辑重复。

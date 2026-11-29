@@ -392,6 +392,19 @@
   }
 
   function bindRulesForm(form, dataset, onReRender) {
+    const showError = err => {
+      const errEl = form.querySelector('#rules-error');
+      if (errEl) {
+        errEl.textContent = err.message;
+        errEl.hidden = false;
+      }
+    };
+    // Raw rows hold percentages (e.g. 30) while repaint expects ratios (0.3).
+    const repaintRawRows = (prefix, rows) =>
+      repaintGrades(
+        prefix,
+        rows.map(x => ({ label: x.label, pct: x.pct > 1 ? x.pct / 100 : x.pct }))
+      );
     if (!form) return;
     form.querySelectorAll('[data-rules-tab]').forEach(tabBtn => {
       tabBtn.addEventListener('click', () => {
@@ -475,10 +488,7 @@
           prefix === 'abc' ? String.fromCharCode(65 + Math.min(25, rows.length)) : `L${rows.length + 1}`;
         rows.splice(lastIdx, 0, { label: nextLabel, pct: midPct / 100 });
         rows[rows.length - 1].pct = 1;
-        repaintGrades(
-          prefix,
-          rows.map(x => ({ label: x.label, pct: x.pct > 1 ? x.pct / 100 : x.pct }))
-        );
+        repaintRawRows(prefix, rows);
       });
     });
 
@@ -491,10 +501,7 @@
       if (rows.length <= 2) return;
       rows.splice(idx, 1);
       rows[rows.length - 1].pct = 100;
-      repaintGrades(
-        prefix,
-        rows.map(x => ({ label: x.label, pct: x.pct > 1 ? x.pct / 100 : x.pct }))
-      );
+      repaintRawRows(prefix, rows);
     });
 
     const importInput = form.querySelector('#rules-import-file');
@@ -506,11 +513,7 @@
             Z.downloadRulesFile(readFormRules(form));
             Z.notice('已导出当前口径参数表，可在其他考试中一键导入复用。');
           } catch (err) {
-            const errEl = form.querySelector('#rules-error');
-            if (errEl) {
-              errEl.textContent = err.message;
-              errEl.hidden = false;
-            }
+            showError(err);
           }
         } else if (mode === 'import') {
           importInput?.click();
@@ -541,11 +544,7 @@
                 : '尚未设置自定义默认口径，已载入系统默认口径。'
             );
           } catch (err) {
-            const errEl = form.querySelector('#rules-error');
-            if (errEl) {
-              errEl.textContent = err.message;
-              errEl.hidden = false;
-            }
+            showError(err);
           }
         } else if (mode === 'reset') {
           const activeTab = form.querySelector('[data-rules-tab].active')?.dataset.rulesTab || 'common';
