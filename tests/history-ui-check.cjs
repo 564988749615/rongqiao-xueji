@@ -4,7 +4,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const base = process.env.ZHIXU_TEST_URL || 'http://127.0.0.1:8880';
-const evidence = process.env.ZHIXU_EVIDENCE_DIR || path.join(require('node:os').tmpdir(), 'zhixu-evidence', 'leader-history');
+const evidence =
+  process.env.ZHIXU_EVIDENCE_DIR || path.join(require('node:os').tmpdir(), 'zhixu-evidence', 'leader-history');
 fs.mkdirSync(evidence, { recursive: true });
 
 async function main() {
@@ -22,19 +23,24 @@ async function main() {
   await page.goto(`${base}/leader.html`);
   for (let index = 0; index < examNames.length; index += 1) {
     const content = Buffer.from(rows[index]).toString('base64');
-    await page.evaluate(async ({ content, name, date }) => {
-      const imported = await fetch('/api/import', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ filename: `${name}.csv`, content, metadata: { name, grade: '初三', date } }),
-      });
-      if (!imported.ok) throw new Error((await imported.json()).error);
-      const dataset = await imported.json();
-      const saved = await fetch('/api/exams', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ dataset }),
-      });
-      if (!saved.ok) throw new Error((await saved.json()).error);
-    }, { content, name: examNames[index], date: `2026-11-${String(index + 10).padStart(2, '0')}` });
+    await page.evaluate(
+      async ({ content, name, date }) => {
+        const imported = await fetch('/api/import', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ filename: `${name}.csv`, content, metadata: { name, grade: '初三', date } }),
+        });
+        if (!imported.ok) throw new Error((await imported.json()).error);
+        const dataset = await imported.json();
+        const saved = await fetch('/api/exams', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dataset }),
+        });
+        if (!saved.ok) throw new Error((await saved.json()).error);
+      },
+      { content, name: examNames[index], date: `2026-11-${String(index + 10).padStart(2, '0')}` }
+    );
   }
 
   await page.goto(`${base}/leader.html`);
@@ -104,4 +110,7 @@ async function main() {
   await browser.close();
 }
 
-main().catch(error => { console.error(error); process.exit(1); });
+main().catch(error => {
+  console.error(error);
+  process.exit(1);
+});

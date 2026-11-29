@@ -61,9 +61,12 @@
     }
 
     const sum = active.summary || {};
-    const dotCls = tone => (tone === 'alert' ? 'is-danger' : tone === 'warn' ? 'is-warn' : tone === 'good' ? 'is-good' : 'is-flat');
+    const dotCls = tone =>
+      tone === 'alert' ? 'is-danger' : tone === 'warn' ? 'is-warn' : tone === 'good' ? 'is-good' : 'is-flat';
     const queue = active.lecture_queue || [];
-    const rowsHTML = queue.map((it, idx) => `<tr>
+    const rowsHTML = queue
+      .map(
+        (it, idx) => `<tr>
       <td class="number">${idx + 1}</td>
       <td><strong>${e(it.item)}</strong></td>
       <td class="number">${it.full_mark != null ? n(it.full_mark, 1) : '<span class="muted">未设</span>'}</td>
@@ -73,7 +76,9 @@
       <td class="number">${it.discrimination != null ? n(it.discrimination, 2) : '<span class="muted">—</span>'}</td>
       <td class="number">${it.total_loss != null ? n(it.total_loss, 1) : '<span class="muted">—</span>'}</td>
       <td><span class="sig-label"><i class="sig-dot ${dotCls(it.priority_tone)}"></i>${e(it.priority_label)}</span></td>
-    </tr>`).join('');
+    </tr>`
+      )
+      .join('');
 
     return `${uploadBar}
       <div class="tab-strip compact-tabs" style="margin-top:10px">

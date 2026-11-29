@@ -16,36 +16,62 @@
       <div class="hygiene-head">
         <div>
           <h4>跨考人物与脏数据核对</h4>
-          <p>${hygiene.has_baseline
-            ? `已自动对比同年级「${e(hygiene.baseline_exam)}」：新增 ${n(hygiene.new_count)} 人 · 缺席 ${n(hygiene.missing_count)} 人`
-            : '同年级首场考试，已完成本场重名风险检查'}</p>
+          <p>${
+            hygiene.has_baseline
+              ? `已自动对比同年级「${e(hygiene.baseline_exam)}」：新增 ${n(hygiene.new_count)} 人 · 缺席 ${n(hygiene.missing_count)} 人`
+              : '同年级首场考试，已完成本场重名风险检查'
+          }</p>
         </div>
         <span class="badge ${typos.length || dups.length ? 'warning' : 'success'}">
           ${typos.length ? `${typos.length} 处疑似错别字` : dups.length ? `${dups.length} 组重名提醒` : '名单正常'}
         </span>
       </div>
-      ${typos.length ? `<div class="hygiene-block">
+      ${
+        typos.length
+          ? `<div class="hygiene-block">
         <strong>疑似姓名错别字（勾选将在保存时自动修正为历史姓名，避免成长轨迹断裂）</strong>
-        <div class="typo-fix-list">${typos.map((t, idx) => `<label class="typo-fix-item">
+        <div class="typo-fix-list">${typos
+          .map(
+            (t, idx) => `<label class="typo-fix-item">
           <input type="checkbox" checked data-typo-scope="${e(scopeKey)}" data-typo-index="${idx}"
             data-typo-class="${e(t.class)}" data-typo-from="${e(t.incoming_name)}" data-typo-to="${e(t.suggested_name)}">
           <span class="badge">${e(t.class)}班</span>
           <span class="typo-diff"><s>${e(t.incoming_name)}</s> → <b>${e(t.suggested_name)}</b></span>
           <small class="muted">第 ${n(t.source_row)} 行</small>
-        </label>`).join('')}</div>
-      </div>` : ''}
-      ${transfers.length ? `<div class="hygiene-block">
+        </label>`
+          )
+          .join('')}</div>
+      </div>`
+          : ''
+      }
+      ${
+        transfers.length
+          ? `<div class="hygiene-block">
         <strong>检测到班级变动（疑似转班 ${transfers.length} 人）</strong>
-        <div class="hygiene-chips">${transfers.slice(0, 12).map(tr =>
-          `<span class="hygiene-chip">${e(tr.name)}：${e(tr.from_class)}班 → ${e(tr.to_class)}班 <small>(${e(tr.by)})</small></span>`
-        ).join('')}</div>
-      </div>` : ''}
-      ${dups.length ? `<div class="hygiene-block">
+        <div class="hygiene-chips">${transfers
+          .slice(0, 12)
+          .map(
+            tr =>
+              `<span class="hygiene-chip">${e(tr.name)}：${e(tr.from_class)}班 → ${e(tr.to_class)}班 <small>(${e(tr.by)})</small></span>`
+          )
+          .join('')}</div>
+      </div>`
+          : ''
+      }
+      ${
+        dups.length
+          ? `<div class="hygiene-block">
         <strong>无学号重名风险（建议补充稳定学号以确保跨班追踪准确）</strong>
-        <div class="hygiene-chips">${dups.slice(0, 12).map(d =>
-          `<span class="hygiene-chip is-warn">${e(d.name)}（${e(d.classes.map(c => c + '班').join('、'))}）</span>`
-        ).join('')}</div>
-      </div>` : ''}
+        <div class="hygiene-chips">${dups
+          .slice(0, 12)
+          .map(
+            d =>
+              `<span class="hygiene-chip is-warn">${e(d.name)}（${e(d.classes.map(c => c + '班').join('、'))}）</span>`
+          )
+          .join('')}</div>
+      </div>`
+          : ''
+      }
       ${!hasIssues ? '<p class="inline-help" style="margin:6px 0 0">与上一场考试名单高度一致，未发现错别字或重名风险。</p>' : ''}
     </div>`;
   }
@@ -85,20 +111,27 @@
           </div>
           <span class="badge success">等待确认导入</span>
         </div>
-        ${scores.length ? `<div class="multi-sheet-list">${scores.map((item, idx) => {
-          const isNew = item.status === 'new';
-          const checked = isNew;
-          return `<div class="multi-sheet-card ${isNew ? '' : 'is-existing'}" data-multi-sheet="${idx}">
+        ${
+          scores.length
+            ? `<div class="multi-sheet-list">${scores
+                .map((item, idx) => {
+                  const isNew = item.status === 'new';
+                  const checked = isNew;
+                  return `<div class="multi-sheet-card ${isNew ? '' : 'is-existing'}" data-multi-sheet="${idx}">
             <div class="multi-sheet-top">
               <label class="multi-sheet-check">
                 <input type="checkbox" data-multi-pick="${idx}" ${checked ? 'checked' : ''}>
                 <strong>${e(item.sheet)}</strong>
               </label>
               <span class="badge ${isNew ? 'success' : 'warning'}">${isNew ? '新增考试' : '档案已存在'}</span>
-              ${!isNew ? `<select class="multi-mode-select" data-multi-mode="${idx}" aria-label="重复处理方式">
+              ${
+                !isNew
+                  ? `<select class="multi-mode-select" data-multi-mode="${idx}" aria-label="重复处理方式">
                 <option value="overwrite">勾选则覆盖更新原档案</option>
                 <option value="create">作为新考试另存一份</option>
-              </select>` : ''}
+              </select>`
+                  : ''
+              }
               <span class="small-text">${n(item.row_count)} 人 · ${n(item.class_count)} 班 · ${item.subjects.length} 科</span>
             </div>
             <div class="multi-sheet-fields">
@@ -108,18 +141,33 @@
             <p class="inline-help" style="margin:6px 0 0">识别学科：${e(item.subjects.join('、'))}</p>
             ${hygienePanelHTML(item.hygiene, `multi-${idx}`)}
           </div>`;
-        }).join('')}</div>` : '<p class="muted">此工作簿中没有识别到成绩页。</p>'}
-        ${teachers.length ? `<div class="multi-teacher-box">
+                })
+                .join('')}</div>`
+            : '<p class="muted">此工作簿中没有识别到成绩页。</p>'
+        }
+        ${
+          teachers.length
+            ? `<div class="multi-teacher-box">
           <h4>同步识别到任课教师表</h4>
-          ${teachers.map((t, idx) => `<label class="rules-scope-check">
+          ${teachers
+            .map(
+              (t, idx) => `<label class="rules-scope-check">
             <input type="checkbox" checked data-multi-teacher="${idx}">
             <span>同步导入「<b>${e(t.sheet)}</b>」（${n(t.row_count)} 条班级任课记录，${t.has_exam_name ? '按考试名称自动匹配各场考试' : '应用到本次导入的全部考试'}）</span>
-          </label>`).join('')}
-        </div>` : ''}
-        ${ignored.length ? `<details class="drawer-password" style="margin-top:10px">
+          </label>`
+            )
+            .join('')}
+        </div>`
+            : ''
+        }
+        ${
+          ignored.length
+            ? `<details class="drawer-password" style="margin-top:10px">
           <summary>已自动跳过 ${ignored.length} 张非原始成绩页（点击查看）</summary>
           <ul class="validation-list" style="margin-top:6px">${ignored.map(g => `<li><b>${e(g.sheet)}</b>：${e(g.reason)}</li>`).join('')}</ul>
-        </details>` : ''}
+        </details>`
+            : ''
+        }
         <div id="multi-commit-error" class="error" hidden></div>
         <div class="form-actions">
           <button type="button" class="btn primary" data-action="multi-commit">确认批量导入已选项</button>
@@ -169,9 +217,16 @@
       if (btn) btn.disabled = false;
     };
     input.addEventListener('change', () => pick(input.files?.[0]));
-    dz.addEventListener('dragover', ev => { ev.preventDefault(); dz.classList.add('drag-over'); });
+    dz.addEventListener('dragover', ev => {
+      ev.preventDefault();
+      dz.classList.add('drag-over');
+    });
     dz.addEventListener('dragleave', () => dz.classList.remove('drag-over'));
-    dz.addEventListener('drop', ev => { ev.preventDefault(); dz.classList.remove('drag-over'); pick(ev.dataTransfer.files?.[0]); });
+    dz.addEventListener('drop', ev => {
+      ev.preventDefault();
+      dz.classList.remove('drag-over');
+      pick(ev.dataTransfer.files?.[0]);
+    });
   }
 
   function readMultiCommitPayload(state) {
@@ -186,7 +241,8 @@
       if (!picked) return;
       const name = (root?.querySelector(`[data-multi-name="${idx}"]`)?.value || item.exam_name || '').trim();
       const date = (root?.querySelector(`[data-multi-date="${idx}"]`)?.value || item.exam_date || '').trim();
-      const mode = root?.querySelector(`[data-multi-mode="${idx}"]`)?.value || (item.status === 'exists' ? 'overwrite' : 'create');
+      const mode =
+        root?.querySelector(`[data-multi-mode="${idx}"]`)?.value || (item.status === 'exists' ? 'overwrite' : 'create');
       const fixes = collectTypoFixes(root, `multi-${idx}`);
       exams.push({
         dataset: item.dataset,

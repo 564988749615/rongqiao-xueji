@@ -18,13 +18,15 @@
   const cmpSurname = (a, b) => String(a || '').localeCompare(String(b || ''), 'zh-CN');
 
   function filterLevers(rows, filterMode = 'all', sortMode = 'surname', tiers = []) {
-    const list = (rows || []).filter(r => {
-      if (filterMode === 'slide') return r.is_slide;
-      if (filterMode === 'push') return r.is_push;
-      if (filterMode === 'drag') return r.is_drag;
-      if (filterMode === 'surge') return r.is_surge;
-      return true;
-    }).slice();
+    const list = (rows || [])
+      .filter(r => {
+        if (filterMode === 'slide') return r.is_slide;
+        if (filterMode === 'push') return r.is_push;
+        if (filterMode === 'drag') return r.is_drag;
+        if (filterMode === 'surge') return r.is_surge;
+        return true;
+      })
+      .slice();
     if (sortMode === 'level') {
       const idxMap = new Map((tiers || []).map((t, i) => [t, i]));
       list.sort((a, b) => (idxMap.get(a.level) ?? 99) - (idxMap.get(b.level) ?? 99) || cmpSurname(a.name, b.name));
@@ -78,15 +80,19 @@
     const tr = lp.transitions || {};
     const syn = lp.subject_synergy || [];
 
-    const stacked = `<div class="lvl-stacked-bar" role="img" aria-label="本班六层等级占比结构">${dist.map(d => {
-      const w = Math.max(0, Number(d.rate || 0));
-      if (!w) return '';
-      return `<span class="lvl-seg ${tierTone(d.level, tiers)}" style="width:${w}%" title="${e(d.level)}：${d.count}人（${pct(d.rate)}）">${w >= 7 ? `${e(d.level)} ${n(d.rate, 0)}%` : ''}</span>`;
-    }).join('')}</div>`;
+    const stacked = `<div class="lvl-stacked-bar" role="img" aria-label="本班六层等级占比结构">${dist
+      .map(d => {
+        const w = Math.max(0, Number(d.rate || 0));
+        if (!w) return '';
+        return `<span class="lvl-seg ${tierTone(d.level, tiers)}" style="width:${w}%" title="${e(d.level)}：${d.count}人（${pct(d.rate)}）">${w >= 7 ? `${e(d.level)} ${n(d.rate, 0)}%` : ''}</span>`;
+      })
+      .join('')}</div>`;
 
-    const cards = `<div class="lvl-cards-grid">${dist.map(d => {
-      const diffCls = d.rate_diff == null || Math.abs(d.rate_diff) < 1 ? '' : d.rate_diff > 0 ? 'delta-positive' : 'delta-negative';
-      return `<div class="lvl-card ${tierTone(d.level, tiers)}">
+    const cards = `<div class="lvl-cards-grid">${dist
+      .map(d => {
+        const diffCls =
+          d.rate_diff == null || Math.abs(d.rate_diff) < 1 ? '' : d.rate_diff > 0 ? 'delta-positive' : 'delta-negative';
+        return `<div class="lvl-card ${tierTone(d.level, tiers)}">
         <div class="lvl-card-top"><span class="lvl-badge ${tierTone(d.level, tiers)}">${e(d.level)}</span><small>基准 ${n(d.expected_rate, 0)}%</small></div>
         <strong>${n(d.count, 0)}<em>人 · ${pct(d.rate)}</em></strong>
         <div class="lvl-card-meta">
@@ -94,18 +100,25 @@
           ${d.delta_count != null ? `<span>较上次 ${signed(d.delta_count, 0, '人')}</span>` : ''}
         </div>
       </div>`;
-    }).join('')}</div>`;
+      })
+      .join('')}</div>`;
 
-    const flowStrip = tr.available ? `<div class="lvl-flow-strip">
+    const flowStrip = tr.available
+      ? `<div class="lvl-flow-strip">
       <div class="lvl-flow-counts">
         <span class="badge success">较「${e(tr.compare_exam?.name || '上次')}」升档 ${n(tr.up_count, 0)} 人</span>
         <span class="badge">守档 ${n(tr.same_count, 0)} 人</span>
         <span class="badge ${tr.down_count >= 5 ? 'danger' : 'warning'}">降档 ${n(tr.down_count, 0)} 人</span>
       </div>
-      ${(tr.top_flows || []).length ? `<div class="lvl-flow-chips">${tr.top_flows.map(f =>
-        `<span class="hygiene-chip">${e(f.flow)}：<b>${n(f.count, 0)}人</b></span>`
-      ).join('')}</div>` : ''}
-    </div>` : '<p class="inline-help" style="margin:8px 0 0">导入同年级多场考试后，此处自动统计较上次升档、守档与降档流动。</p>';
+      ${
+        (tr.top_flows || []).length
+          ? `<div class="lvl-flow-chips">${tr.top_flows
+              .map(f => `<span class="hygiene-chip">${e(f.flow)}：<b>${n(f.count, 0)}人</b></span>`)
+              .join('')}</div>`
+          : ''
+      }
+    </div>`
+      : '<p class="inline-help" style="margin:8px 0 0">导入同年级多场考试后，此处自动统计较上次升档、守档与降档流动。</p>';
 
     const synTable = `<div class="section-title" style="margin-top:16px">
       <div><h3>学科等级协同表</h3><p>按各科等级统计 A 档率、优良率、待转化率与学科认领名单</p></div>
@@ -117,9 +130,15 @@
         <th class="number">A档率</th><th class="number">优良率</th><th class="number">待转化率</th>
         <th>认领名单</th>
       </tr></thead>
-      <tbody>${syn.map(s => {
-        const miss = (s.mismatch_a_students || []).slice().sort((a, b) => cmpSurname(a.name, b.name)).map(x => `${x.name}(${x.total_level}→${x.sub_level})`).join('、') || '—';
-        return `<tr>
+      <tbody>${syn
+        .map(s => {
+          const miss =
+            (s.mismatch_a_students || [])
+              .slice()
+              .sort((a, b) => cmpSurname(a.name, b.name))
+              .map(x => `${x.name}(${x.total_level}→${x.sub_level})`)
+              .join('、') || '—';
+          return `<tr>
           <td><strong>${e(s.subject)}</strong></td>
           <td>${e(s.teacher || '—')}</td>
           ${tiers.map(t => `<td class="number">${n(s.counts?.[t] ?? 0, 0)}</td>`).join('')}
@@ -128,7 +147,8 @@
           <td class="number ${(s.c_rate || 0) >= 25 ? 'delta-negative' : ''}">${pct(s.c_rate)}</td>
           <td class="lvl-mismatch-cell">${s.mismatch_a_count ? `<span class="badge warning" style="margin-right:5px">${s.mismatch_a_count}人</span>${e(miss)}` : '<span class="muted">全部同步达A</span>'}</td>
         </tr>`;
-      }).join('')}</tbody>
+        })
+        .join('')}</tbody>
     </table></div>`;
 
     return `${stacked}${cards}${flowStrip}${synTable}`;
@@ -148,19 +168,36 @@
       ['surge', `🚀 升档跃升 (${counts.surge || 0})`],
     ];
 
-    const trs = rows.length ? rows.map(r => {
-      const statusCls = r.status_code === 'slide' ? 'danger' : r.status_code === 'dip' ? 'warning'
-        : r.status_code === 'surge' ? 'success' : r.status_code === 'rise' ? 'good-soft' : '';
-      const pushHtml = r.push_target
-        ? `<span class="badge ${r.push_target.single_block ? 'warning' : ''}">${e(r.push_target.label)}</span>${(r.push_target.block_subjects || []).length ? ` <small class="muted">${r.push_target.single_block ? '单科卡壳:' : ''}${e(r.push_target.block_subjects.join('、'))}</small>` : ''}`
-        : '<span class="muted">—</span>';
-      const dragHtml = (r.drag_subjects || []).length
-        ? r.drag_subjects.map(d => `<span class="weak-pill${d.persistent || d.drag_steps >= 2 ? ' is-persist' : ''}">${e(d.subject)}${d.persistent ? '★' : ''} <small>${e(d.level)}</small></span>`).join(' ')
-        : '<span class="muted">—</span>';
-      const strHtml = (r.strength_subjects || []).length
-        ? r.strength_subjects.map(s => `<span class="weak-pill is-good">${e(s.subject)} <small>${e(s.level)}</small></span>`).join(' ')
-        : '<span class="muted">—</span>';
-      return `<tr>
+    const trs = rows.length
+      ? rows
+          .map(r => {
+            const statusCls =
+              r.status_code === 'slide'
+                ? 'danger'
+                : r.status_code === 'dip'
+                  ? 'warning'
+                  : r.status_code === 'surge'
+                    ? 'success'
+                    : r.status_code === 'rise'
+                      ? 'good-soft'
+                      : '';
+            const pushHtml = r.push_target
+              ? `<span class="badge ${r.push_target.single_block ? 'warning' : ''}">${e(r.push_target.label)}</span>${(r.push_target.block_subjects || []).length ? ` <small class="muted">${r.push_target.single_block ? '单科卡壳:' : ''}${e(r.push_target.block_subjects.join('、'))}</small>` : ''}`
+              : '<span class="muted">—</span>';
+            const dragHtml = (r.drag_subjects || []).length
+              ? r.drag_subjects
+                  .map(
+                    d =>
+                      `<span class="weak-pill${d.persistent || d.drag_steps >= 2 ? ' is-persist' : ''}">${e(d.subject)}${d.persistent ? '★' : ''} <small>${e(d.level)}</small></span>`
+                  )
+                  .join(' ')
+              : '<span class="muted">—</span>';
+            const strHtml = (r.strength_subjects || []).length
+              ? r.strength_subjects
+                  .map(s => `<span class="weak-pill is-good">${e(s.subject)} <small>${e(s.level)}</small></span>`)
+                  .join(' ')
+              : '<span class="muted">—</span>';
+            return `<tr>
         <td><strong>${e(r.name)}</strong></td>
         <td><span class="lvl-status-pill ${statusCls}">${e(r.status_label)}</span></td>
         <td>${pushHtml}</td>
@@ -168,12 +205,17 @@
         <td>${strHtml}</td>
         <td class="small-text">${e(r.driver_text || '—')}</td>
       </tr>`;
-    }).join('') : '<tr><td colspan="6" class="muted" style="text-align:center">当前筛选下没有学生记录。</td></tr>';
+          })
+          .join('')
+      : '<tr><td colspan="6" class="muted" style="text-align:center">当前筛选下没有学生记录。</td></tr>';
 
     return `<div class="toolbar" style="margin-bottom:10px">
-      <div class="tab-strip compact-tabs" style="margin:0">${pills.map(([id, label]) =>
-        `<button type="button" data-action="brief-lvl-filter" data-filter="${id}" class="${filterMode === id ? 'active' : ''}">${e(label)}</button>`
-      ).join('')}</div>
+      <div class="tab-strip compact-tabs" style="margin:0">${pills
+        .map(
+          ([id, label]) =>
+            `<button type="button" data-action="brief-lvl-filter" data-filter="${id}" class="${filterMode === id ? 'active' : ''}">${e(label)}</button>`
+        )
+        .join('')}</div>
       <div class="spacer"></div>
       <button type="button" class="btn secondary small" data-action="copy-brief-levers">复制清单</button>
       <button type="button" class="btn secondary small" data-action="csv-brief-levers">CSV</button>
@@ -197,9 +239,12 @@
     const tiers = lp.tiers || [];
 
     const subPills = `<div class="toolbar" style="margin-bottom:12px">
-      <div class="check-group">${syn.map(s =>
-        `<button type="button" class="scale-pill${s.subject === item.subject ? ' active' : ''}" data-action="brief-lvl-subject" data-subject="${e(s.subject)}">${e(s.subject)}</button>`
-      ).join('')}</div>
+      <div class="check-group">${syn
+        .map(
+          s =>
+            `<button type="button" class="scale-pill${s.subject === item.subject ? ' active' : ''}" data-action="brief-lvl-subject" data-subject="${e(s.subject)}">${e(s.subject)}</button>`
+        )
+        .join('')}</div>
       <div class="spacer"></div>
       <button type="button" class="btn primary small" data-action="print-subject-groups" data-subject="${e(item.subject)}">打印${e(item.subject)}分层分组单</button>
     </div>`;
@@ -213,19 +258,23 @@
     </div>`;
 
     const mismatchSorted = (item.mismatch_a_students || []).slice().sort((a, b) => cmpSurname(a.name, b.name));
-    const mismatchBox = item.mismatch_a_count ? `<div class="lvl-claim-box">
+    const mismatchBox = item.mismatch_a_count
+      ? `<div class="lvl-claim-box">
       <strong>认领名单（${item.mismatch_a_count} 人）</strong>
       <p>${mismatchSorted.map(x => `<span class="hygiene-chip is-warn">${e(x.name)}（总评${e(x.total_level)} · ${e(item.subject)}${e(x.sub_level)}）</span>`).join(' ')}</p>
-    </div>` : '';
+    </div>`
+      : '';
 
-    const groupCards = `<div class="lvl-groups-grid">${(item.teaching_groups || []).map(g => {
-      const names = (g.names || []).slice().sort(cmpSurname);
-      return `<div class="lvl-group-card grp-${e(g.id)}">
+    const groupCards = `<div class="lvl-groups-grid">${(item.teaching_groups || [])
+      .map(g => {
+        const names = (g.names || []).slice().sort(cmpSurname);
+        return `<div class="lvl-group-card grp-${e(g.id)}">
       <header><strong>${e(g.label)}</strong><span class="badge">${names.length} 人</span></header>
       <p class="grp-hint">${e(g.hint)}</p>
       <div class="grp-names">${names.length ? names.map(nm => `<span>${e(nm)}</span>`).join('') : '<em class="muted">暂无学生</em>'}</div>
     </div>`;
-    }).join('')}</div>`;
+      })
+      .join('')}</div>`;
 
     return `${subPills}${summaryBar}${mismatchBox}${groupCards}`;
   }
@@ -270,19 +319,37 @@
     const tr = lp.transitions || {};
     const syn = lp.subject_synergy || [];
 
-    const distCells = dist.map(d => `<div class="pm-lvl-box">
+    const distCells = dist
+      .map(
+        d => `<div class="pm-lvl-box">
       <small>${e(d.level)}（基准${n(d.expected_rate, 0)}%）</small>
       <strong>${n(d.count, 0)}人 <em>${pct(d.rate)}</em></strong>
       <span>${d.delta_count != null ? `较上次 ${signed(d.delta_count, 0)}` : `较基准 ${signed(d.rate_diff, 1, '%')}`}</span>
-    </div>`).join('');
+    </div>`
+      )
+      .join('');
 
     const flowLine = tr.available
-      ? `较「${e(tr.compare_exam?.name || '上次')}」（匹配 ${n(tr.matched_count, 0)} 人）：<b>升档 ${n(tr.up_count, 0)} 人</b> ｜ 守档 ${n(tr.same_count, 0)} 人 ｜ <b>降档 ${n(tr.down_count, 0)} 人</b>${(tr.top_flows || []).length ? `（主要流动：${tr.top_flows.slice(0, 4).map(f => `${e(f.flow)} ${f.count}人`).join('、')}）` : ''}`
+      ? `较「${e(tr.compare_exam?.name || '上次')}」（匹配 ${n(tr.matched_count, 0)} 人）：<b>升档 ${n(tr.up_count, 0)} 人</b> ｜ 守档 ${n(tr.same_count, 0)} 人 ｜ <b>降档 ${n(tr.down_count, 0)} 人</b>${
+          (tr.top_flows || []).length
+            ? `（主要流动：${tr.top_flows
+                .slice(0, 4)
+                .map(f => `${e(f.flow)} ${f.count}人`)
+                .join('、')}）`
+            : ''
+        }`
       : '暂无历史考试对照，导入多场考试后自动显示档位跃迁统计。';
 
-    const synRows = syn.map(s => {
-      const miss = (s.mismatch_a_students || []).slice().sort((a, b) => cmpSurname(a.name, b.name)).slice(0, 8).map(x => `${x.name}(${x.sub_level})`).join('、') || '全部达A';
-      return `<tr>
+    const synRows = syn
+      .map(s => {
+        const miss =
+          (s.mismatch_a_students || [])
+            .slice()
+            .sort((a, b) => cmpSurname(a.name, b.name))
+            .slice(0, 8)
+            .map(x => `${x.name}(${x.sub_level})`)
+            .join('、') || '全部达A';
+        return `<tr>
         <td><b>${e(s.subject)}</b></td>
         <td class="c">${e(s.teacher || '—')}</td>
         ${tiers.map(t => `<td class="num">${n(s.counts?.[t] ?? 0, 0)}</td>`).join('')}
@@ -291,7 +358,8 @@
         <td class="num">${pct(s.c_rate)}</td>
         <td>${s.mismatch_a_count ? `${s.mismatch_a_count}人：${e(miss)}` : '全部达A'}</td>
       </tr>`;
-    }).join('');
+      })
+      .join('');
 
     return `<section class="pm-mod pm-avoid">
       <div class="pm-mod-head">
@@ -330,12 +398,18 @@
 
   function formatCompactDrag(list) {
     if (!list || !list.length) return '—';
-    return list.slice(0, 3).map(d => `${d.subject}${d.persistent ? '★' : ''}(${d.level})`).join(' ');
+    return list
+      .slice(0, 3)
+      .map(d => `${d.subject}${d.persistent ? '★' : ''}(${d.level})`)
+      .join(' ');
   }
 
   function formatCompactStrength(list) {
     if (!list || !list.length) return '—';
-    return list.slice(0, 2).map(s => `${s.subject}(${s.level})`).join(' ');
+    return list
+      .slice(0, 2)
+      .map(s => `${s.subject}(${s.level})`)
+      .join(' ');
   }
 
   function modM10HTML(brief, cfg, isFirstModule) {
@@ -344,13 +418,28 @@
     const filterMode = cfg.m10Filter || 'all';
     const sortMode = cfg.m10Sort || 'surname';
     const rows = filterLevers(lp.student_levers || [], filterMode, sortMode, lp.tiers || []);
-    const filterLabels = { all: '全班学生', slide: '滑坡/降档预警', push: '升档临界生', drag: '拖档偏科生', surge: '升档跃升生' };
+    const filterLabels = {
+      all: '全班学生',
+      slide: '滑坡/降档预警',
+      push: '升档临界生',
+      drag: '拖档偏科生',
+      surge: '升档跃升生',
+    };
     const sortLabel = sortMode === 'level' ? '按档位归组排序' : '按姓氏拼音排序';
     const denseCls = rows.length > 48 ? ' is-ultra-dense' : '';
-    const trs = rows.map((r, i) => {
-      const rowCls = r.status_code === 'slide' ? 'row-alert' : r.status_code === 'surge' ? 'row-good' : '';
-      const stCls = r.status_code === 'slide' ? 'g-dn is-bold' : r.status_code === 'dip' ? 'g-dn' : (r.status_code === 'surge' || r.status_code === 'rise') ? 'g-up' : '';
-      return `<tr class="${rowCls}">
+    const trs =
+      rows
+        .map((r, i) => {
+          const rowCls = r.status_code === 'slide' ? 'row-alert' : r.status_code === 'surge' ? 'row-good' : '';
+          const stCls =
+            r.status_code === 'slide'
+              ? 'g-dn is-bold'
+              : r.status_code === 'dip'
+                ? 'g-dn'
+                : r.status_code === 'surge' || r.status_code === 'rise'
+                  ? 'g-up'
+                  : '';
+          return `<tr class="${rowCls}">
         <td class="num">${i + 1}</td>
         <td><b>${e(r.name)}</b></td>
         <td class="nw ${stCls}">${e(formatCompactStatus(r.status_code))}</td>
@@ -358,22 +447,29 @@
         <td class="nw">${e(formatCompactDrag(r.drag_subjects))}</td>
         <td class="nw">${e(formatCompactStrength(r.strength_subjects))}</td>
       </tr>`;
-    }).join('') || '<tr><td colspan="6" class="c">当前筛选范围内没有学生记录。</td></tr>';
+        })
+        .join('') || '<tr><td colspan="6" class="c">当前筛选范围内没有学生记录。</td></tr>';
 
     let groupsBlock = '';
     if (cfg.m10IncludeGroups) {
       const syn = lp.subject_synergy || [];
       groupsBlock = `<div class="pm-mod pm-break-before">
         <div class="pm-mod-head"><h3>各学科课堂分层教学分组</h3><span>按单科档位自动分组，组内按姓氏拼音排序，供科任教师分层作业与面批</span></div>
-        ${syn.map(s => `<div class="pm-avoid pm-sub-block">
+        ${syn
+          .map(
+            s => `<div class="pm-avoid pm-sub-block">
           <div class="pm-sub-bar">${e(s.subject)}（${e(s.teacher || '未录教师')} · A档率 ${pct(s.a_rate)} · 待转化 ${pct(s.c_rate)}）</div>
           <table class="pm-table pm-tight">
-            <tbody>${(s.teaching_groups || []).map(g => {
-              const names = (g.names || []).slice().sort(cmpSurname);
-              return `<tr><td style="width:128px"><b>${e(g.label)}</b> (${names.length})</td><td>${e(names.join('、') || '—')}</td></tr>`;
-            }).join('')}</tbody>
+            <tbody>${(s.teaching_groups || [])
+              .map(g => {
+                const names = (g.names || []).slice().sort(cmpSurname);
+                return `<tr><td style="width:128px"><b>${e(g.label)}</b> (${names.length})</td><td>${e(names.join('、') || '—')}</td></tr>`;
+              })
+              .join('')}</tbody>
           </table>
-        </div>`).join('')}
+        </div>`
+          )
+          .join('')}
       </div>`;
     }
 
@@ -448,15 +544,27 @@
       <div class="kpi"><small>待转化率（${e((lp.c_tiers || []).join('+'))}）</small><strong>${pct(item.c_rate)}</strong></div>
       <div class="kpi"><small>各档人数</small><strong style="font-size:12px">${tiers.map(t => `${e(t)}:${n(item.counts?.[t] ?? 0, 0)}`).join(' ')}</strong></div>
     </div>
-    ${item.mismatch_a_count ? `<div class="claim"><strong>认领名单（${item.mismatch_a_count} 人）</strong><div>${(item.mismatch_a_students || []).slice().sort((a, b) => cmpSurname(a.name, b.name)).map(x => `${e(x.name)}（总评${e(x.total_level)} → 本科${e(x.sub_level)}）`).join('、')}</div></div>` : ''}
-    <div class="groups">${(item.teaching_groups || []).map(g => {
-      const names = (g.names || []).slice().sort(cmpSurname);
-      return `<div class="grp">
+    ${
+      item.mismatch_a_count
+        ? `<div class="claim"><strong>认领名单（${item.mismatch_a_count} 人）</strong><div>${(
+            item.mismatch_a_students || []
+          )
+            .slice()
+            .sort((a, b) => cmpSurname(a.name, b.name))
+            .map(x => `${e(x.name)}（总评${e(x.total_level)} → 本科${e(x.sub_level)}）`)
+            .join('、')}</div></div>`
+        : ''
+    }
+    <div class="groups">${(item.teaching_groups || [])
+      .map(g => {
+        const names = (g.names || []).slice().sort(cmpSurname);
+        return `<div class="grp">
       <div class="grp-h"><strong>${e(g.label)}</strong><span>共 ${names.length} 人</span></div>
       <p class="grp-hint">教学策略：${e(g.hint)}</p>
       <div class="names">${names.length ? names.map(nm => `<span>${e(nm)}</span>`).join('') : '<em>暂无学生</em>'}</div>
     </div>`;
-    }).join('')}</div>
+      })
+      .join('')}</div>
     <div class="foot">说明：组内按姓氏拼音排序，可用于课堂分层教学、分层作业与个别辅导。 ｜ ${e(Z.versionLabel(m))}</div>
   </div>
 </body></html>`;

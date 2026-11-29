@@ -304,10 +304,10 @@ class CrossLanguageContracts(unittest.TestCase):
         import re
         import workbook
         js = (ROOT / 'web' / 'leader.js').read_text(encoding='utf-8')
-        terms = re.search(r"const TERMS=\[([^\]]*)\]", js).group(1)
+        terms = re.search(r"const TERMS\s*=\s*\[([^\]]*)\]", js).group(1)
         self.assertEqual(tuple(re.findall(r"'([^']+)'", terms)), workbook.TERM_OPTIONS)
-        body = re.search(r'const inferTerm=.*?\]\]\.find', js).group(0)
-        js_table = [(label, pattern.replace('(', '(?:', 1)) for label, pattern in re.findall(r"\['([^']+)',/(.+?)/\]", body)]
+        body = re.search(r'const inferTerm\s*=.*?\]\s*,?\s*\]\s*\.find', js, re.S).group(0)
+        js_table = [(label, pattern.replace('(', '(?:', 1)) for label, pattern in re.findall(r"\['([^']+)',\s*/(.+?)/\s*\]", body)]
         py_table = re.findall(r"\('([^']+)', r'([^']+)'\)", (ROOT / 'workbook.py').read_text(encoding='utf-8'))
         self.assertEqual(js_table, py_table, 'leader.js inferTerm must mirror workbook.infer_term_from_name')
 

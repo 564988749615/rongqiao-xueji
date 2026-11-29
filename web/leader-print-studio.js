@@ -6,18 +6,41 @@
   const { signed, pct: pctText } = Z;
   const STORAGE_KEY = 'zhixu-print-studio-v2';
 
-
   const MODULES = [
-    { id: 'M1', name: '班情核心 KPI 与谈话要点', desc: '双线人数/占比、较上次与首考增减、尖优含金量、均分及核心谈话要点' },
+    {
+      id: 'M1',
+      name: '班情核心 KPI 与谈话要点',
+      desc: '双线人数/占比、较上次与首考增减、尖优含金量、均分及核心谈话要点',
+    },
     { id: 'M2', name: '双线分学科诊断与同师对比', desc: '任课教师、各科均分、双线达标/集中与贡献差、同师另班对照' },
     { id: 'M3', name: '历次双线走势与人员流动', desc: '历次 20%/40% 双线走势图 + 较上次保尖率、守线率、掉线/突围流动' },
-    { id: 'M4', name: '学生较上次对比明细表', desc: 'A4 竖版超大字号 5 列：默认仅展示前 20% / 前 40% 学生（自动画双线标记），可切换全班' },
-    { id: 'M5', name: '分层抓手与包干微名单', desc: '冲尖优临界、保达标临界、中优层流失预警、连续薄弱学科、导师制名单' },
-    { id: 'M6', name: '历次单科名次段纵向对比', desc: '原模板1：总分与各科历次名次段趋势（可选领导版 50–800 或教师版 200–800）' },
-    { id: 'M7', name: '有效分与薄弱科统计矩阵', desc: '原模板2：历次达标集中率 + 本次单科前 100–500 矩阵 + 薄弱学科统计' },
+    {
+      id: 'M4',
+      name: '学生较上次对比明细表',
+      desc: 'A4 竖版超大字号 5 列：默认仅展示前 20% / 前 40% 学生（自动画双线标记），可切换全班',
+    },
+    {
+      id: 'M5',
+      name: '分层抓手与包干微名单',
+      desc: '冲尖优临界、保达标临界、中优层流失预警、连续薄弱学科、导师制名单',
+    },
+    {
+      id: 'M6',
+      name: '历次单科名次段纵向对比',
+      desc: '原模板1：总分与各科历次名次段趋势（可选领导版 50–800 或教师版 200–800）',
+    },
+    {
+      id: 'M7',
+      name: '有效分与薄弱科统计矩阵',
+      desc: '原模板2：历次达标集中率 + 本次单科前 100–500 矩阵 + 薄弱学科统计',
+    },
     { id: 'M8', name: '班情会手写纪要与签字栏', desc: '核心定性、整改抓手、包干责任人、下次复盘节点及领导/班主任签字' },
     { id: 'M9', name: '等级分布与学科协同表', desc: 'A1/A2/B1/B2/C1/C2 分布与跃迁、各科 A档率/待转化率、认领名单' },
-    { id: 'M10', name: '学生学情与帮扶清单（教师版）', desc: 'A4 竖版精简 1 页排全班：状态信号、升档临门一脚、拖档薄弱科与优势鼓励科（按姓氏排序）' },
+    {
+      id: 'M10',
+      name: '学生学情与帮扶清单（教师版）',
+      desc: 'A4 竖版精简 1 页排全班：状态信号、升档临门一脚、拖档薄弱科与优势鼓励科（按姓氏排序）',
+    },
   ];
 
   const PRESETS = {
@@ -112,14 +135,20 @@
       if (!raw || typeof raw !== 'object') return def;
       const validIds = new Set(MODULES.map(m => m.id));
       const order = Array.isArray(raw.order) ? raw.order.filter(id => validIds.has(id)) : [];
-      MODULES.forEach(m => { if (!order.includes(m.id)) order.push(m.id); });
+      MODULES.forEach(m => {
+        if (!order.includes(m.id)) order.push(m.id);
+      });
       const enabled = Array.isArray(raw.enabled) ? raw.enabled.filter(id => validIds.has(id)) : def.enabled;
       return {
         preset: raw.preset || 'custom',
         enabled: enabled.length ? enabled : def.enabled,
         order,
         scope: raw.scope === 'all' ? 'all' : 'current',
-        m4Filter: ['top_main', 'all', 'big_drop', 'big_gain', 'big_shift', 'borderline', 'mentor'].includes(raw.m4Filter) ? raw.m4Filter : 'top_main',
+        m4Filter: ['top_main', 'all', 'big_drop', 'big_gain', 'big_shift', 'borderline', 'mentor'].includes(
+          raw.m4Filter
+        )
+          ? raw.m4Filter
+          : 'top_main',
         m4Sort: ['rank', 'surname', 'drop', 'gain'].includes(raw.m4Sort) ? raw.m4Sort : 'rank',
         m4PageBreak: raw.m4PageBreak !== false,
         m6Variant: raw.m6Variant === 'teacher' ? 'teacher' : 'leader',
@@ -135,28 +164,36 @@
   }
 
   function saveConfig(cfg) {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg)); } catch (_) {}
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
+    } catch (_) {}
   }
 
   function filterComparisonRows(rows, filterMode = 'all', sortMode = 'rank') {
-    const list = (rows || []).filter(r => {
-      if (filterMode === 'top_main') return r.tier === 'high' || r.tier === 'main';
-      if (filterMode === 'big_gain') return r.is_big_gain;
-      if (filterMode === 'big_drop') return r.is_big_drop;
-      if (filterMode === 'big_shift') return r.is_big_gain || r.is_big_drop;
-      if (filterMode === 'borderline') return r.in_borderline_high || r.in_borderline_main;
-      if (filterMode === 'mentor') return r.in_mentor;
-      return true;
-    }).slice();
+    const list = (rows || [])
+      .filter(r => {
+        if (filterMode === 'top_main') return r.tier === 'high' || r.tier === 'main';
+        if (filterMode === 'big_gain') return r.is_big_gain;
+        if (filterMode === 'big_drop') return r.is_big_drop;
+        if (filterMode === 'big_shift') return r.is_big_gain || r.is_big_drop;
+        if (filterMode === 'borderline') return r.in_borderline_high || r.in_borderline_main;
+        if (filterMode === 'mentor') return r.in_mentor;
+        return true;
+      })
+      .slice();
 
     if (sortMode === 'surname') {
       list.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN'));
     } else if (sortMode === 'drop') {
       list.sort((a, b) => (a.rank_gain ?? 999999) - (b.rank_gain ?? 999999) || (a.rank ?? 999999) - (b.rank ?? 999999));
     } else if (sortMode === 'gain') {
-      list.sort((a, b) => (b.rank_gain ?? -999999) - (a.rank_gain ?? -999999) || (a.rank ?? 999999) - (b.rank ?? 999999));
+      list.sort(
+        (a, b) => (b.rank_gain ?? -999999) - (a.rank_gain ?? -999999) || (a.rank ?? 999999) - (b.rank ?? 999999)
+      );
     } else {
-      list.sort((a, b) => (a.class_rank ?? 999999) - (b.class_rank ?? 999999) || (a.rank ?? 999999) - (b.rank ?? 999999));
+      list.sort(
+        (a, b) => (a.class_rank ?? 999999) - (b.class_rank ?? 999999) || (a.rank ?? 999999) - (b.rank ?? 999999)
+      );
     }
     return list;
   }
@@ -176,20 +213,24 @@
 
   function formatWeakText(items) {
     if (!items || !items.length) return '—';
-    return items.map(w => {
-      const tag = w.persistent ? `${w.subject}★` : w.subject;
-      const detail = formatWeakDetail(w);
-      return detail ? `${tag}(${detail})` : tag;
-    }).join('、');
+    return items
+      .map(w => {
+        const tag = w.persistent ? `${w.subject}★` : w.subject;
+        const detail = formatWeakDetail(w);
+        return detail ? `${tag}(${detail})` : tag;
+      })
+      .join('、');
   }
 
   function formatWeakPrintHTML(items) {
     if (!items || !items.length) return '—';
-    return items.map(w => {
-      const detail = formatWeakDetail(w);
-      const nameHtml = w.persistent ? `<b>${e(w.subject)}★</b>` : e(w.subject);
-      return `<span class="wk-item">${nameHtml}${detail ? `<small> ${e(detail)}</small>` : ''}</span>`;
-    }).join('<span class="wk-sep">、</span>');
+    return items
+      .map(w => {
+        const detail = formatWeakDetail(w);
+        const nameHtml = w.persistent ? `<b>${e(w.subject)}★</b>` : e(w.subject);
+        return `<span class="wk-item">${nameHtml}${detail ? `<small> ${e(detail)}</small>` : ''}</span>`;
+      })
+      .join('<span class="wk-sep">、</span>');
   }
 
   function comparisonTableObj(brief, filterMode = 'all', sortMode = 'rank') {
@@ -198,7 +239,18 @@
     const baseName = comp.compare_exam ? `${comp.compare_exam.name}（${comp.compare_exam.date}）` : '暂无对比基准';
     return {
       title: `${brief.meta.class}班 · 学生较上次对比与薄弱学科`,
-      columns: ['班内序', '姓名', '层级', '本次总分', '本次年级名次', '上次总分', '上次年级名次', '名次进退', '薄弱学科（分数/名次 · ★连弱）', '单科波动归因'],
+      columns: [
+        '班内序',
+        '姓名',
+        '层级',
+        '本次总分',
+        '本次年级名次',
+        '上次总分',
+        '上次年级名次',
+        '名次进退',
+        '薄弱学科（分数/名次 · ★连弱）',
+        '单科波动归因',
+      ],
       rows: rows.map(r => [
         r.class_rank,
         r.name,
@@ -237,28 +289,37 @@
       ['mentor', `导师制 (${mentorCount})`],
     ];
 
-    const bodyRows = rows.length ? rows.map(r => {
-      const g = r.rank_gain;
-      const gainCls = g == null || g === 0 ? '' : g > 0 ? 'delta-positive' : 'delta-negative';
-      const gainBadge = g == null ? '—' : g === 0 ? '<span class="muted">持平</span>'
-        : `<span class="comp-gain ${gainCls} ${r.is_big_gain || r.is_big_drop ? 'is-strong' : ''}">${g > 0 ? `↑${g}` : `↓${Math.abs(g)}`}</span>`;
-      const tierBadge = r.tier === 'high'
-        ? `<span class="badge success">${e(r.tier_label)}</span>`
-        : r.tier === 'main'
-          ? `<span class="badge">${e(r.tier_label)}</span>`
-          : '<span class="muted">—</span>';
-      const weakHtml = (r.weak || []).length
-        ? r.weak.map(w => {
-            const detail = formatWeakDetail(w);
-            const detailHtml = detail ? ` <small>${e(detail)}</small>` : '';
-            return w.persistent
-              ? `<span class="weak-pill is-persist" title="连续薄弱学科 · 本次得分/年级名次">${e(w.subject)}★${detailHtml}</span>`
-              : `<span class="weak-pill" title="本次得分/年级名次">${e(w.subject)}${detailHtml}</span>`;
-          }).join(' ')
-        : '<span class="muted">—</span>';
-      const mover = r.sub_mover_text || '—';
-      const moverCls = mover.includes('↓') ? 'delta-negative' : mover.includes('↑') ? 'delta-positive' : 'muted';
-      return `<tr>
+    const bodyRows = rows.length
+      ? rows
+          .map(r => {
+            const g = r.rank_gain;
+            const gainCls = g == null || g === 0 ? '' : g > 0 ? 'delta-positive' : 'delta-negative';
+            const gainBadge =
+              g == null
+                ? '—'
+                : g === 0
+                  ? '<span class="muted">持平</span>'
+                  : `<span class="comp-gain ${gainCls} ${r.is_big_gain || r.is_big_drop ? 'is-strong' : ''}">${g > 0 ? `↑${g}` : `↓${Math.abs(g)}`}</span>`;
+            const tierBadge =
+              r.tier === 'high'
+                ? `<span class="badge success">${e(r.tier_label)}</span>`
+                : r.tier === 'main'
+                  ? `<span class="badge">${e(r.tier_label)}</span>`
+                  : '<span class="muted">—</span>';
+            const weakHtml = (r.weak || []).length
+              ? r.weak
+                  .map(w => {
+                    const detail = formatWeakDetail(w);
+                    const detailHtml = detail ? ` <small>${e(detail)}</small>` : '';
+                    return w.persistent
+                      ? `<span class="weak-pill is-persist" title="连续薄弱学科 · 本次得分/年级名次">${e(w.subject)}★${detailHtml}</span>`
+                      : `<span class="weak-pill" title="本次得分/年级名次">${e(w.subject)}${detailHtml}</span>`;
+                  })
+                  .join(' ')
+              : '<span class="muted">—</span>';
+            const mover = r.sub_mover_text || '—';
+            const moverCls = mover.includes('↓') ? 'delta-negative' : mover.includes('↑') ? 'delta-positive' : 'muted';
+            return `<tr>
         <td class="number">${n(r.class_rank, 0)}</td>
         <td><strong>${e(r.name)}</strong></td>
         <td>${tierBadge}</td>
@@ -270,22 +331,33 @@
         <td>${weakHtml}</td>
         <td class="${moverCls}">${e(mover)}</td>
       </tr>`;
-    }).join('') : '<tr><td colspan="10" class="muted" style="text-align:center">当前筛选条件下没有学生记录。</td></tr>';
+          })
+          .join('')
+      : '<tr><td colspan="10" class="muted" style="text-align:center">当前筛选条件下没有学生记录。</td></tr>';
 
     return `<section class="panel">
       <div class="section-title">
         <div>
           <h2>学生较上次对比与薄弱学科</h2>
-          <p>${baseExam
-            ? `对比基准：<strong>${e(baseExam.name)}</strong>（${e(baseExam.date)}） · 匹配 ${n(comp.matched_count, 0)} 人 · 显著进步 ${n(comp.big_gain_count, 0)} 人 · 显著退步 ${n(comp.big_drop_count, 0)} 人`
-            : '当前年级仅保存 1 场考试；导入更多考试后将自动计算较上次总分、名次进退与单科波动归因。'}</p>
+          <p>${
+            baseExam
+              ? `对比基准：<strong>${e(baseExam.name)}</strong>（${e(baseExam.date)}） · 匹配 ${n(comp.matched_count, 0)} 人 · 显著进步 ${n(comp.big_gain_count, 0)} 人 · 显著退步 ${n(comp.big_drop_count, 0)} 人`
+              : '当前年级仅保存 1 场考试；导入更多考试后将自动计算较上次总分、名次进退与单科波动归因。'
+          }</p>
         </div>
         <div class="toolbar-inline">
-          ${opts.length ? `<label class="small-text">对比基准
-            <select id="brief-compare-exam" aria-label="选择对比基准考试">${opts.map(o =>
-              `<option value="${e(o.id)}"${baseExam && baseExam.id === o.id ? ' selected' : ''}>${e(o.name)}${o.is_prev ? '（上一场）' : ''} · ${e(o.date)}</option>`
-            ).join('')}</select>
-          </label>` : ''}
+          ${
+            opts.length
+              ? `<label class="small-text">对比基准
+            <select id="brief-compare-exam" aria-label="选择对比基准考试">${opts
+              .map(
+                o =>
+                  `<option value="${e(o.id)}"${baseExam && baseExam.id === o.id ? ' selected' : ''}>${e(o.name)}${o.is_prev ? '（上一场）' : ''} · ${e(o.date)}</option>`
+              )
+              .join('')}</select>
+          </label>`
+              : ''
+          }
           <label class="small-text">排序
             <select id="brief-comp-sort" aria-label="学生对比排序">
               <option value="rank"${sortMode === 'rank' ? ' selected' : ''}>按本次名次（领导版）</option>
@@ -299,9 +371,12 @@
           <button type="button" class="btn primary small" data-action="print-brief-comp">打印本表</button>
         </div>
       </div>
-      <div class="tab-strip compact-tabs">${filterTabs.map(([id, label]) =>
-        `<button type="button" data-action="brief-comp-filter" data-filter="${id}" class="${filterMode === id ? 'active' : ''}">${e(label)}</button>`
-      ).join('')}</div>
+      <div class="tab-strip compact-tabs">${filterTabs
+        .map(
+          ([id, label]) =>
+            `<button type="button" data-action="brief-comp-filter" data-filter="${id}" class="${filterMode === id ? 'active' : ''}">${e(label)}</button>`
+        )
+        .join('')}</div>
       <div class="table-wrap comp-table-wrap">
         <table>
           <thead><tr>
@@ -323,20 +398,23 @@
     const opts = comp.compare_options || [];
     const baseExam = comp.compare_exam;
     const enabledSet = new Set(cfg.enabled || []);
-    const orderedMods = (cfg.order || MODULES.map(x => x.id))
-      .map(id => MODULES.find(x => x.id === id))
-      .filter(Boolean);
+    const orderedMods = (cfg.order || MODULES.map(x => x.id)).map(id => MODULES.find(x => x.id === id)).filter(Boolean);
 
-    const presetBtns = Object.values(PRESETS).map(p => `<button type="button" class="studio-preset-card${cfg.preset === p.id ? ' active' : ''}" data-action="studio-preset" data-preset="${p.id}">
+    const presetBtns = Object.values(PRESETS)
+      .map(
+        p => `<button type="button" class="studio-preset-card${cfg.preset === p.id ? ' active' : ''}" data-action="studio-preset" data-preset="${p.id}">
       <strong>${e(p.name)}</strong>
       <span>${e(p.desc)}</span>
-    </button>`).join('');
+    </button>`
+      )
+      .join('');
 
-    const modRows = orderedMods.map((mod, idx) => {
-      const checked = enabledSet.has(mod.id);
-      let extra = '';
-      if (mod.id === 'M4') {
-        extra = `<div class="studio-sub-opts">
+    const modRows = orderedMods
+      .map((mod, idx) => {
+        const checked = enabledSet.has(mod.id);
+        let extra = '';
+        if (mod.id === 'M4') {
+          extra = `<div class="studio-sub-opts">
           <label>人群
             <select data-studio-opt="m4Filter">
               <option value="top_main"${cfg.m4Filter === 'top_main' ? ' selected' : ''}>仅前 20% / 前 40%（领导聚焦 · 超大字号）</option>
@@ -357,8 +435,8 @@
           </label>
           <label class="studio-inline-check"><input type="checkbox" data-studio-opt="m4PageBreak"${cfg.m4PageBreak ? ' checked' : ''}><span>独立起页（1 页排全班）</span></label>
         </div>`;
-      } else if (mod.id === 'M6') {
-        extra = `<div class="studio-sub-opts">
+        } else if (mod.id === 'M6') {
+          extra = `<div class="studio-sub-opts">
           <label>名次段版本
             <select data-studio-opt="m6Variant">
               <option value="leader"${cfg.m6Variant === 'leader' ? ' selected' : ''}>领导版（前 50–800 名）</option>
@@ -366,8 +444,8 @@
             </select>
           </label>
         </div>`;
-      } else if (mod.id === 'M7') {
-        extra = `<div class="studio-sub-opts">
+        } else if (mod.id === 'M7') {
+          extra = `<div class="studio-sub-opts">
           <label>有效分口径
             <select data-studio-opt="m7Ratio">
               <option value="main"${cfg.m7Ratio === 'main' ? ' selected' : ''}>主达标线（前 ${Math.round(m.main_ratio * 100)}%）</option>
@@ -376,8 +454,8 @@
             </select>
           </label>
         </div>`;
-      } else if (mod.id === 'M10') {
-        extra = `<div class="studio-sub-opts">
+        } else if (mod.id === 'M10') {
+          extra = `<div class="studio-sub-opts">
           <label>人群
             <select data-studio-opt="m10Filter">
               <option value="all"${cfg.m10Filter === 'all' ? ' selected' : ''}>全班全部学生</option>
@@ -395,9 +473,9 @@
           <label class="studio-inline-check"><input type="checkbox" data-studio-opt="m10PageBreak"${cfg.m10PageBreak !== false ? ' checked' : ''}><span>独立起页</span></label>
           <label class="studio-inline-check"><input type="checkbox" data-studio-opt="m10IncludeGroups"${cfg.m10IncludeGroups ? ' checked' : ''}><span>附带各科四层教学分组</span></label>
         </div>`;
-      }
+        }
 
-      return `<div class="studio-mod-row${checked ? ' is-on' : ''}">
+        return `<div class="studio-mod-row${checked ? ' is-on' : ''}">
         <div class="studio-mod-main">
           <label class="studio-mod-check">
             <input type="checkbox" data-studio-mod="${mod.id}"${checked ? ' checked' : ''}>
@@ -411,9 +489,14 @@
         </div>
         ${checked && extra ? extra : ''}
       </div>`;
-    }).join('');
+      })
+      .join('');
 
-    const enabledOrderLabels = orderedMods.filter(mod => enabledSet.has(mod.id)).map(mod => mod.id).join(' · ') || '未选';
+    const enabledOrderLabels =
+      orderedMods
+        .filter(mod => enabledSet.has(mod.id))
+        .map(mod => mod.id)
+        .join(' · ') || '未选';
     const customOpen = cfg.preset === 'custom' ? ' open' : '';
 
     return `<div class="studio-wrap">
@@ -433,12 +516,16 @@
             <option value="all"${cfg.scope === 'all' ? ' selected' : ''}>全年级批量套打（全部 ${m.classes.length} 个班，每班自动换新页）</option>
           </select>
         </label>
-        ${opts.length ? `<label class="field">
+        ${
+          opts.length
+            ? `<label class="field">
           <span>学生对比基准考试（M4）</span>
           <select id="studio-compare-exam">
             ${opts.map(o => `<option value="${e(o.id)}"${baseExam && baseExam.id === o.id ? ' selected' : ''}>${e(o.name)}${o.is_prev ? '（上一场）' : ''} · ${e(o.date)}</option>`).join('')}
           </select>
-        </label>` : ''}
+        </label>`
+            : ''
+        }
       </div>
 
       <details class="studio-custom-details"${customOpen}>
@@ -466,15 +553,22 @@
   /* ==================== A4 Portrait Modular Print Renderers ==================== */
 
   function modM1HTML(brief) {
-    const m = brief.meta, h = brief.headline;
-    const hL = h.high.label, mL = h.main.label;
+    const m = brief.meta,
+      h = brief.headline;
+    const hL = h.high.label,
+      mL = h.main.label;
     return `<section class="pm-mod pm-avoid">
       <div class="pm-mod-head"><h3>班情核心 KPI 与谈话要点</h3><span>${e(m.exam_name)} · 实考 ${n(h.participants, 0)}/${n(h.registered, 0)} 人 · 中位数 ${n(h.median)} · 标准差 ${n(h.std)} · 后20% ${n(h.bottom20_count, 0)} 人${h.distribution_shape?.label ? ` · ${e(h.distribution_shape.label)}` : ''}</span></div>
       <div class="pm-kpis">
         <div class="pm-kpi accent-green"><small>${e(hL)}尖优（线 ${n(h.high.cutoff)}）</small><strong>${n(h.high.count, 0)}人 <em>${pctText(h.high.rate)}</em></strong><span>较上次 ${signed(h.high.delta_prev_count, 0)} · 较首考 ${signed(h.high.delta_entry_count, 0)}</span></div>
         <div class="pm-kpi accent-purple"><small>${e(mL)}基本盘（线 ${n(h.main.cutoff)}）</small><strong>${n(h.main.count, 0)}人 <em>${pctText(h.main.rate)}</em></strong><span>较上次 ${signed(h.main.delta_prev_count, 0)} · 较首考 ${signed(h.main.delta_entry_count, 0)}</span></div>
         <div class="pm-kpi"><small>尖优含金量（${e(hL)}÷${e(mL)}）</small><strong>${pctText(h.elite_ratio)}</strong><span>中层蓄水池 ${Math.max(0, (h.main.count || 0) - (h.high.count || 0))} 人</span></div>
-        <div class="pm-kpi"><small>总分均分（年级 ${n(h.grade_mean)}）</small><strong>${n(h.mean)} <em>${signed(h.mean_diff, 1)}</em></strong><span>${h.tags.slice(0, 2).map(t => e(t.text)).join(' · ') || '常态平稳'}</span></div>
+        <div class="pm-kpi"><small>总分均分（年级 ${n(h.grade_mean)}）</small><strong>${n(h.mean)} <em>${signed(h.mean_diff, 1)}</em></strong><span>${
+          h.tags
+            .slice(0, 2)
+            .map(t => e(t.text))
+            .join(' · ') || '常态平稳'
+        }</span></div>
       </div>
       <div class="pm-points">
         <div class="pm-points-title">核心谈话要点</div>
@@ -484,11 +578,22 @@
   }
 
   function modM2HTML(brief) {
-    const h = brief.headline, hL = h.high.label, mL = h.main.label;
-    const rows = (brief.subject_diagnosis || []).map(s => {
-      const other = (s.same_teacher_other_classes || []).map(o => `${o.class}班(${pctText(o.main_rate)})`).join('、') || '—';
-      const toneCls = s.mismatch_tone === 'good' ? 't-good' : s.mismatch_tone === 'alert' ? 't-alert' : s.mismatch_tone === 'warn' ? 't-warn' : '';
-      return `<tr>
+    const h = brief.headline,
+      hL = h.high.label,
+      mL = h.main.label;
+    const rows = (brief.subject_diagnosis || [])
+      .map(s => {
+        const other =
+          (s.same_teacher_other_classes || []).map(o => `${o.class}班(${pctText(o.main_rate)})`).join('、') || '—';
+        const toneCls =
+          s.mismatch_tone === 'good'
+            ? 't-good'
+            : s.mismatch_tone === 'alert'
+              ? 't-alert'
+              : s.mismatch_tone === 'warn'
+                ? 't-warn'
+                : '';
+        return `<tr>
         <td><b>${e(s.subject)}</b></td>
         <td class="c">${e(s.teacher || '—')}${s.teacher_changed ? '<small>(换)</small>' : ''}</td>
         <td class="num">${n(s.mean)} <small>(${signed(s.mean_diff, 1)})</small></td>
@@ -497,7 +602,8 @@
         <td class="c"><span class="pm-tag ${toneCls}">${e(s.mismatch_label)}</span></td>
         <td>${e(other)}</td>
       </tr>`;
-    }).join('');
+      })
+      .join('');
     return `<section class="pm-mod pm-avoid">
       <div class="pm-mod-head"><h3>双线分学科诊断与同师对比</h3><span>括号内为贡献差（单科达标 − 总分达标），正数托举、负数拖累</span></div>
       <table class="pm-table">
@@ -509,7 +615,12 @@
 
   function miniDualTimelineSVG(timeline, highRatio, mainRatio) {
     if (!timeline || timeline.length < 2) return '<div class="pm-empty">仅 1 场考试，暂不绘制走势图</div>';
-    const w = 420, h = 112, pl = 34, pr = 36, top = 16, bot = 86;
+    const w = 420,
+      h = 112,
+      pl = 34,
+      pr = 36,
+      top = 16,
+      bot = 86;
     const hVals = timeline.map(x => x.high_rate ?? 0);
     const mVals = timeline.map(x => x.main_rate ?? 0);
     const maxV = Math.max(55, Math.ceil((Math.max(...hVals, ...mVals, mainRatio * 100) + 6) / 10) * 10);
@@ -517,22 +628,33 @@
     const yFor = v => bot - (v / maxV) * (bot - top);
     const hPts = timeline.map((x, i) => [xFor(i), yFor(x.high_rate ?? 0)]);
     const mPts = timeline.map((x, i) => [xFor(i), yFor(x.main_rate ?? 0)]);
-    const ticks = [0, 0.5, 1].map(t => {
-      const v = Math.round(maxV * t), y = yFor(v);
-      return `<line x1="${pl}" y1="${y}" x2="${w - pr}" y2="${y}" stroke="#e3ddf0" stroke-width="0.8"/><text x="${pl - 4}" y="${y + 3}" text-anchor="end" font-size="8.5" fill="#6f6680">${v}%</text>`;
-    }).join('');
-    const labels = timeline.map((it, i) => {
-      const [mx, my] = mPts[i], [hx, hy] = hPts[i];
-      return `<circle cx="${mx}" cy="${my}" r="3" fill="#fff" stroke="#6f4eb8" stroke-width="1.8"/><text x="${mx}" y="${my - 5}" text-anchor="middle" font-size="8.5" fill="#4f358c" font-weight="650">${n(it.main_rate, 0)}%</text>`
-        + `<circle cx="${hx}" cy="${hy}" r="3" fill="#fff" stroke="#2f7056" stroke-width="1.8"/><text x="${hx}" y="${hy + 11}" text-anchor="middle" font-size="8.5" fill="#2f7056" font-weight="650">${n(it.high_rate, 0)}%</text>`
-        + `<text x="${xFor(i)}" y="${h - 4}" text-anchor="middle" font-size="8" fill="#5e5570">${e((it.name || '').slice(0, 7))}</text>`;
-    }).join('');
+    const ticks = [0, 0.5, 1]
+      .map(t => {
+        const v = Math.round(maxV * t),
+          y = yFor(v);
+        return `<line x1="${pl}" y1="${y}" x2="${w - pr}" y2="${y}" stroke="#e3ddf0" stroke-width="0.8"/><text x="${pl - 4}" y="${y + 3}" text-anchor="end" font-size="8.5" fill="#6f6680">${v}%</text>`;
+      })
+      .join('');
+    const labels = timeline
+      .map((it, i) => {
+        const [mx, my] = mPts[i],
+          [hx, hy] = hPts[i];
+        return (
+          `<circle cx="${mx}" cy="${my}" r="3" fill="#fff" stroke="#6f4eb8" stroke-width="1.8"/><text x="${mx}" y="${my - 5}" text-anchor="middle" font-size="8.5" fill="#4f358c" font-weight="650">${n(it.main_rate, 0)}%</text>` +
+          `<circle cx="${hx}" cy="${hy}" r="3" fill="#fff" stroke="#2f7056" stroke-width="1.8"/><text x="${hx}" y="${hy + 11}" text-anchor="middle" font-size="8.5" fill="#2f7056" font-weight="650">${n(it.high_rate, 0)}%</text>` +
+          `<text x="${xFor(i)}" y="${h - 4}" text-anchor="middle" font-size="8" fill="#5e5570">${e((it.name || '').slice(0, 7))}</text>`
+        );
+      })
+      .join('');
     return `<svg viewBox="0 0 ${w} ${h}" style="width:100%;max-height:112px;display:block">${ticks}<polyline fill="none" stroke="#6f4eb8" stroke-width="2" points="${mPts.map(p => p.join(',')).join(' ')}"/><polyline fill="none" stroke="#2f7056" stroke-width="2" points="${hPts.map(p => p.join(',')).join(' ')}"/>${labels}</svg>`;
   }
 
   function modM3HTML(brief) {
-    const m = brief.meta, h = brief.headline, f = brief.flow || {};
-    const flowHtml = f.available ? `
+    const m = brief.meta,
+      h = brief.headline,
+      f = brief.flow || {};
+    const flowHtml = f.available
+      ? `
       <div class="pm-flow-grid">
         <div class="pm-flow-card">
           <small>${e(h.high.label)}保尖率（较 ${e(f.prev_exam_name)}）</small>
@@ -544,7 +666,8 @@
           <strong>${pctText(f.main_keep_rate)}</strong>
           <span>稳住 ${f.main_keep}/${f.main_prev} · 跌出 ${f.main_drop_count} · 突围 +${f.main_rise_count}</span>
         </div>
-      </div>` : `<div class="pm-empty">${e(f.reason || '暂无跨次人员流动数据')}</div>`;
+      </div>`
+      : `<div class="pm-empty">${e(f.reason || '暂无跨次人员流动数据')}</div>`;
     return `<section class="pm-mod pm-avoid">
       <div class="pm-mod-head"><h3>历次双线走势与人员流动</h3><span>紫色实线：${e(h.main.label)}占比 ｜ 绿色实线：${e(h.high.label)}占比</span></div>
       <div class="pm-m3-grid">
@@ -565,8 +688,21 @@
     const mShort = mLabel.replace(/^前/, '');
     const hCutoff = h.high?.cutoff;
     const mCutoff = h.main?.cutoff;
-    const filterNames = { top_main: `仅${hLabel}/${mLabel}`, all: '全班学生', big_shift: '显著进退学生', big_drop: '显著退步学生', big_gain: '显著进步学生', borderline: '双线临界生', mentor: '导师制名单' };
-    const sortLabels = { rank: '按本次名次排序', surname: '按姓氏拼音排序', drop: '按退步优先排序', gain: '按进步优先排序' };
+    const filterNames = {
+      top_main: `仅${hLabel}/${mLabel}`,
+      all: '全班学生',
+      big_shift: '显著进退学生',
+      big_drop: '显著退步学生',
+      big_gain: '显著进步学生',
+      borderline: '双线临界生',
+      mentor: '导师制名单',
+    };
+    const sortLabels = {
+      rank: '按本次名次排序',
+      surname: '按姓氏拼音排序',
+      drop: '按退步优先排序',
+      gain: '按进步优先排序',
+    };
     const totalClassCount = (comp.rows || []).length;
     const omittedCount = cfg.m4Filter === 'top_main' ? Math.max(0, totalClassCount - rows.length) : 0;
 
@@ -597,12 +733,13 @@
       const g = r.rank_gain;
       const gText = g == null ? '—' : g === 0 ? '0' : g > 0 ? `▲+${g}` : `▼-${Math.abs(g)}`;
       const gCls = g == null || g === 0 ? '' : g > 0 ? 'g-up' : 'g-dn';
-      const strong = (r.is_big_gain || r.is_big_drop) ? ' is-bold' : '';
+      const strong = r.is_big_gain || r.is_big_drop ? ' is-bold' : '';
       const weakHtmlPrint = formatWeakPrintHTML(r.weak);
-      const seqNo = isRankOrder ? n(r.class_rank, 0) : (idx + 1);
-      const tierChip = !isRankOrder && (r.tier === 'high' || r.tier === 'main')
-        ? ` <span class="pm-tier-chip is-${r.tier}">${e(r.tier === 'high' ? hShort : mShort)}</span>`
-        : '';
+      const seqNo = isRankOrder ? n(r.class_rank, 0) : idx + 1;
+      const tierChip =
+        !isRankOrder && (r.tier === 'high' || r.tier === 'main')
+          ? ` <span class="pm-tier-chip is-${r.tier}">${e(r.tier === 'high' ? hShort : mShort)}</span>`
+          : '';
       trParts.push(`<tr class="${r.is_big_drop ? 'row-alert' : r.is_big_gain ? 'row-good' : ''}">
         <td class="num">${seqNo}</td>
         <td class="nm-cell"><b>${e(r.name)}</b>${tierChip}</td>
@@ -621,12 +758,15 @@
     const trs = trParts.join('') || '<tr><td colspan="5" class="c">当前筛选范围内没有学生记录。</td></tr>';
     const totalRows = Math.max(1, trParts.length + 1);
     const estRowH = (isFirstModule ? 900 : 960) / totalRows;
-    const initFs = Math.max(8.0, Math.min(14.5, Math.floor((estRowH * 0.48) * 10) / 10));
+    const initFs = Math.max(8.0, Math.min(14.5, Math.floor(estRowH * 0.48 * 10) / 10));
     const initPy = Math.max(1.0, Math.min(6.0, Math.floor(((estRowH - initFs * 1.28 - 1.2) / 2) * 10) / 10));
-    const pageBreakCls = (cfg.m4PageBreak && !isFirstModule ? ' pm-break-before' : '') + (cfg.m4PageBreak && hasNextModule ? ' pm-break-after' : '');
-    const omitNote = omittedCount > 0
-      ? `<p class="pm-omit-note">注：本表仅展示${e(hLabel)}（${highCount}人）与${e(mLabel)}（累计${mainCumCount}人）学生，已略去${e(mLabel)}以下 ${omittedCount} 人以放大字号便于汇报阅读。</p>`
-      : '';
+    const pageBreakCls =
+      (cfg.m4PageBreak && !isFirstModule ? ' pm-break-before' : '') +
+      (cfg.m4PageBreak && hasNextModule ? ' pm-break-after' : '');
+    const omitNote =
+      omittedCount > 0
+        ? `<p class="pm-omit-note">注：本表仅展示${e(hLabel)}（${highCount}人）与${e(mLabel)}（累计${mainCumCount}人）学生，已略去${e(mLabel)}以下 ${omittedCount} 人以放大字号便于汇报阅读。</p>`
+        : '';
     return `<section class="pm-mod pm-m4${pageBreakCls}" data-m4-first="${isFirstModule ? '1' : '0'}" style="--m4-fs:${initFs}px;--m4-py:${initPy}px;--m4-sm:${Math.max(7.4, Number((initFs - 1.2).toFixed(1)))}px;--m4-cut:${Math.max(8.2, Number((initFs - 1.4).toFixed(1)))}px">
       <div class="pm-mod-head">
         <h3>学生较上次对比明细表（${e(filterNames[cfg.m4Filter] || '全班学生')} · ${rows.length} 人）</h3>
@@ -647,16 +787,42 @@
   }
 
   function modM5HTML(brief) {
-    const m = brief.meta, h = brief.headline, lists = brief.action_lists || {};
-    const hL = h.high.label, mL = h.main.label;
-    const fmtBorder = arr => (arr || []).slice(0, 10).map(s =>
-      `${s.name}(#${s.rank},差${n(s.score_gap)}分:${(s.missing_subjects || []).slice(0, 2).map(x => x.subject).join('/') || '全达'})`
-    ).join('；') || '无';
-    const drops = (lists.drop_alerts || []).slice(0, 8).map(s =>
-      `${s.name}(${s.prev_tier}→${s.curr_tier}${s.biggest_drop_subjects?.[0] ? ',' + s.biggest_drop_subjects[0].subject + '↓' + s.biggest_drop_subjects[0].drop : ''})`
-    ).join('；') || '无';
-    const pWeak = (lists.persistent_weak || []).slice(0, 8).map(s => `${s.name}(${s.subject} ${s.hits}/${s.exams_checked}次)`).join('；') || '无';
-    const mentor = (lists.mentor_list || []).slice(0, 12).map(s => `${s.name}(#${s.rank}${s.weak?.[0] ? '·' + s.weak[0] : ''})`).join('、') || '无';
+    const m = brief.meta,
+      h = brief.headline,
+      lists = brief.action_lists || {};
+    const hL = h.high.label,
+      mL = h.main.label;
+    const fmtBorder = arr =>
+      (arr || [])
+        .slice(0, 10)
+        .map(
+          s =>
+            `${s.name}(#${s.rank},差${n(s.score_gap)}分:${
+              (s.missing_subjects || [])
+                .slice(0, 2)
+                .map(x => x.subject)
+                .join('/') || '全达'
+            })`
+        )
+        .join('；') || '无';
+    const drops =
+      (lists.drop_alerts || [])
+        .slice(0, 8)
+        .map(
+          s =>
+            `${s.name}(${s.prev_tier}→${s.curr_tier}${s.biggest_drop_subjects?.[0] ? ',' + s.biggest_drop_subjects[0].subject + '↓' + s.biggest_drop_subjects[0].drop : ''})`
+        )
+        .join('；') || '无';
+    const pWeak =
+      (lists.persistent_weak || [])
+        .slice(0, 8)
+        .map(s => `${s.name}(${s.subject} ${s.hits}/${s.exams_checked}次)`)
+        .join('；') || '无';
+    const mentor =
+      (lists.mentor_list || [])
+        .slice(0, 12)
+        .map(s => `${s.name}(#${s.rank}${s.weak?.[0] ? '·' + s.weak[0] : ''})`)
+        .join('、') || '无';
     return `<section class="pm-mod pm-avoid">
       <div class="pm-mod-head"><h3>分层抓手与包干微名单</h3><span>现场点名认领，优先转化单科短板与中优层流失预警学生</span></div>
       <div class="pm-lists-grid">
@@ -672,29 +838,34 @@
   function modM6HTML(brief, cfg) {
     const m = brief.meta;
     const isLeader = cfg.m6Variant !== 'teacher';
-    const cols = isLeader ? (brief.template_columns?.leader_top || [50, 100, 200, 300, 400, 500, 600, 700, 800])
-      : (brief.template_columns?.teacher_top || [200, 300, 400, 500, 600, 700, 800]);
-    const blocks = ['总分', ...(m.all_subjects || [])].map(sub => {
-      const rows = (brief.timeline || []).map((tl, idx) => {
-        const isLast = idx === brief.timeline.length - 1;
-        const teacher = sub === '总分' ? (tl.homeroom || '—') : (tl.subjects?.[sub]?.teacher || '—');
-        const topMap = sub === '总分' ? (tl.top_total || {}) : (tl.subjects?.[sub]?.top || {});
-        const hasSub = sub === '总分' || !!tl.subjects?.[sub];
-        return `<tr class="${isLast ? 'row-latest' : ''}">
+    const cols = isLeader
+      ? brief.template_columns?.leader_top || [50, 100, 200, 300, 400, 500, 600, 700, 800]
+      : brief.template_columns?.teacher_top || [200, 300, 400, 500, 600, 700, 800];
+    const blocks = ['总分', ...(m.all_subjects || [])]
+      .map(sub => {
+        const rows = (brief.timeline || [])
+          .map((tl, idx) => {
+            const isLast = idx === brief.timeline.length - 1;
+            const teacher = sub === '总分' ? tl.homeroom || '—' : tl.subjects?.[sub]?.teacher || '—';
+            const topMap = sub === '总分' ? tl.top_total || {} : tl.subjects?.[sub]?.top || {};
+            const hasSub = sub === '总分' || !!tl.subjects?.[sub];
+            return `<tr class="${isLast ? 'row-latest' : ''}">
           <td class="c">${idx + 1}</td>
           <td>${e(tl.name)}</td>
           <td class="c">${e(teacher)}</td>
           ${cols.map(c => `<td class="num">${hasSub ? n(topMap[String(c)] ?? 0, 0) : ''}</td>`).join('')}
         </tr>`;
-      }).join('');
-      return `<div class="pm-avoid pm-sub-block">
+          })
+          .join('');
+        return `<div class="pm-avoid pm-sub-block">
         <div class="pm-sub-bar">${e(sub)}</div>
         <table class="pm-table pm-tight">
           <thead><tr><th class="c" style="width:24px">序</th><th>考试名称</th><th class="c" style="width:52px">${sub === '总分' ? '班主任' : '教师'}</th>${cols.map(c => `<th class="num">${c}</th>`).join('')}</tr></thead>
           <tbody>${rows}</tbody>
         </table>
       </div>`;
-    }).join('');
+      })
+      .join('');
     return `<section class="pm-mod">
       <div class="pm-mod-head"><h3>历次单科名次段纵向对比（${isLeader ? '领导版 50–800' : '教师版 200–800'}）</h3><span>粗框底纹为本场最新考试</span></div>
       ${blocks}
@@ -704,31 +875,46 @@
   function modM7HTML(brief, cfg) {
     const m = brief.meta;
     const ratioKey = cfg.m7Ratio || 'main';
-    const pctNum = ratioKey === 'high' ? Math.round(m.high_ratio * 100) : ratioKey === 'mid30' ? 30 : Math.round(m.main_ratio * 100);
+    const pctNum =
+      ratioKey === 'high' ? Math.round(m.high_ratio * 100) : ratioKey === 'mid30' ? 30 : Math.round(m.main_ratio * 100);
     const rateKey = ratioKey === 'high' ? 'high_rate' : ratioKey === 'mid30' ? 'mid30_rate' : 'main_rate';
-    const concKey = ratioKey === 'high' ? 'high_conc_rate' : ratioKey === 'mid30' ? 'mid30_conc_rate' : 'main_conc_rate';
+    const concKey =
+      ratioKey === 'high' ? 'high_conc_rate' : ratioKey === 'mid30' ? 'mid30_conc_rate' : 'main_conc_rate';
     const subs = brief.current_subject_matrix?.subjects || [];
 
-    const tlRows = (brief.timeline || []).map((tl, idx) => {
-      const isLast = idx === brief.timeline.length - 1;
-      const totRate = ratioKey === 'high' ? tl.high_rate : ratioKey === 'mid30' ? tl.mid30_rate : tl.main_rate;
-      return `<tr class="${isLast ? 'row-latest' : ''}">
+    const tlRows = (brief.timeline || [])
+      .map((tl, idx) => {
+        const isLast = idx === brief.timeline.length - 1;
+        const totRate = ratioKey === 'high' ? tl.high_rate : ratioKey === 'mid30' ? tl.mid30_rate : tl.main_rate;
+        return `<tr class="${isLast ? 'row-latest' : ''}">
         <td>${e(tl.name)}</td>
         <td class="num">${pctText(totRate)}</td>
-        ${subs.map(s => {
-          const d = tl.subjects?.[s];
-          return `<td class="num">${d ? `${n(d[rateKey], 0)}%/${n(d[concKey], 0)}%` : '—'}</td>`;
-        }).join('')}
+        ${subs
+          .map(s => {
+            const d = tl.subjects?.[s];
+            return `<td class="num">${d ? `${n(d[rateKey], 0)}%/${n(d[concKey], 0)}%` : '—'}</td>`;
+          })
+          .join('')}
       </tr>`;
-    }).join('');
+      })
+      .join('');
 
-    const matRows = (brief.current_subject_matrix?.rows || []).map(row =>
-      `<tr><td><b>${e(row[0])}</b></td>${row.slice(1).map(v => `<td class="num">${v == null ? '—' : n(v, row[0] === '平均分' ? 1 : 0)}</td>`).join('')}</tr>`
-    ).join('');
+    const matRows = (brief.current_subject_matrix?.rows || [])
+      .map(
+        row =>
+          `<tr><td><b>${e(row[0])}</b></td>${row
+            .slice(1)
+            .map(v => `<td class="num">${v == null ? '—' : n(v, row[0] === '平均分' ? 1 : 0)}</td>`)
+            .join('')}</tr>`
+      )
+      .join('');
 
-    const weakRows = (brief.current_weak_summary || []).map(w =>
-      `<tr><td><b>前${w.cutoff}名</b></td>${subs.map(s => `<td class="num">${n(w.counts?.[s] ?? 0, 0)}</td>`).join('')}<td class="num"><b>${n(w.total, 0)}</b></td></tr>`
-    ).join('');
+    const weakRows = (brief.current_weak_summary || [])
+      .map(
+        w =>
+          `<tr><td><b>前${w.cutoff}名</b></td>${subs.map(s => `<td class="num">${n(w.counts?.[s] ?? 0, 0)}</td>`).join('')}<td class="num"><b>${n(w.total, 0)}</b></td></tr>`
+      )
+      .join('');
 
     return `<section class="pm-mod">
       <div class="pm-mod-head"><h3>有效分达标集中率与薄弱科统计矩阵（前 ${pctNum}% 口径）</h3><span>单元格为「达标率 / 集中率」</span></div>
@@ -779,19 +965,21 @@
     const activeIds = (cfg.order || MODULES.map(x => x.id)).filter(id => enabledSet.has(id));
     const base = brief.student_comparison?.compare_exam;
     const isPureDesensitized = activeIds.length > 0 && activeIds.every(id => ['M9', 'M10', 'M8'].includes(id));
-    const modHTML = activeIds.map((id, idx) => {
-      if (id === 'M1') return modM1HTML(brief);
-      if (id === 'M2') return modM2HTML(brief);
-      if (id === 'M3') return modM3HTML(brief);
-      if (id === 'M4') return modM4HTML(brief, cfg, idx === 0, idx < activeIds.length - 1);
-      if (id === 'M5') return modM5HTML(brief);
-      if (id === 'M6') return modM6HTML(brief, cfg);
-      if (id === 'M7') return modM7HTML(brief, cfg);
-      if (id === 'M8') return modM8HTML();
-      if (id === 'M9' && window.LeaderLevels) return window.LeaderLevels.modM9HTML(brief);
-      if (id === 'M10' && window.LeaderLevels) return window.LeaderLevels.modM10HTML(brief, cfg, idx === 0);
-      return '';
-    }).join('');
+    const modHTML = activeIds
+      .map((id, idx) => {
+        if (id === 'M1') return modM1HTML(brief);
+        if (id === 'M2') return modM2HTML(brief);
+        if (id === 'M3') return modM3HTML(brief);
+        if (id === 'M4') return modM4HTML(brief, cfg, idx === 0, idx < activeIds.length - 1);
+        if (id === 'M5') return modM5HTML(brief);
+        if (id === 'M6') return modM6HTML(brief, cfg);
+        if (id === 'M7') return modM7HTML(brief, cfg);
+        if (id === 'M8') return modM8HTML();
+        if (id === 'M9' && window.LeaderLevels) return window.LeaderLevels.modM9HTML(brief);
+        if (id === 'M10' && window.LeaderLevels) return window.LeaderLevels.modM10HTML(brief, cfg, idx === 0);
+        return '';
+      })
+      .join('');
 
     return `<article class="pm-class-packet">
       <header class="pm-masthead">
@@ -817,9 +1005,10 @@
       return;
     }
     const first = list[0].meta;
-    const title = list.length > 1
-      ? `${first.grade} · 全年级班情分析打印册（${list.length}班）`
-      : `${first.grade} ${first.class}班 · 班情分析打印册（${first.exam_name}）`;
+    const title =
+      list.length > 1
+        ? `${first.grade} · 全年级班情分析打印册（${list.length}班）`
+        : `${first.grade} ${first.class}班 · 班情分析打印册（${first.exam_name}）`;
 
     const doc = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${e(title)}</title>
 <style>

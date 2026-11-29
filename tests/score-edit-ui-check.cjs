@@ -59,10 +59,14 @@ async function run() {
     // 1. Desktop 1440x1000 full edit -> preview -> save -> badge -> revoke flow
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
     const page = await ctx.newPage();
-    page.on('console', msg => { if (msg.type() === 'error') errors.push(`desktop console: ${msg.text()}`); });
+    page.on('console', msg => {
+      if (msg.type() === 'error') errors.push(`desktop console: ${msg.text()}`);
+    });
     page.on('pageerror', err => errors.push(`desktop pageerror: ${err.message}`));
 
-    await page.goto(`${BASE}/leader.html?exam=${encodeURIComponent(exam.id)}&view=compare`, { waitUntil: 'networkidle' });
+    await page.goto(`${BASE}/leader.html?exam=${encodeURIComponent(exam.id)}&view=compare`, {
+      waitUntil: 'networkidle',
+    });
     await page.waitForSelector('[data-action="compare-tab"][data-tab="students"]');
     await page.click('[data-action="compare-tab"][data-tab="students"]');
     await page.waitForSelector('td[data-edit-cell]');
@@ -83,7 +87,10 @@ async function run() {
     await page.waitForSelector('#score-edit-staging-bar');
     const barText = await page.textContent('#score-edit-staging-bar');
     assert(barText.includes('已暂存') && barText.includes('1'), `unexpected staging bar text: ${barText}`);
-    assert(await page.locator(cellSel).evaluate(el => el.classList.contains('is-staged')), 'cell should have .is-staged');
+    assert(
+      await page.locator(cellSel).evaluate(el => el.classList.contains('is-staged')),
+      'cell should have .is-staged'
+    );
 
     // Open impact preview drawer
     await page.click('[data-action="score-edit-preview"]');
@@ -115,7 +122,7 @@ async function run() {
     await page.waitForSelector('[data-action="score-edit-confirm-revoke"]');
     await page.click('[data-action="score-edit-confirm-revoke"]');
     await page.waitForFunction(() => document.getElementById('drawer-overlay')?.hidden === true);
-    await page.waitForFunction((sel) => {
+    await page.waitForFunction(sel => {
       const el = document.querySelector(sel);
       return el && el.textContent.trim() === '80' && !el.classList.contains('is-edited');
     }, cellSel);
@@ -124,7 +131,7 @@ async function run() {
     assert(badgeAfterRevoke === '更正记录', `expected badge 更正记录 after revoke, got ${badgeAfterRevoke}`);
 
     // Verify stale export notice behavior
-    await page.evaluate((eid) => {
+    await page.evaluate(eid => {
       window.LeaderEdits.recordExportVersion(eid, 1);
     }, exam.id);
     await page.click('[data-action="navigate"][data-view="reports"]');
@@ -138,10 +145,14 @@ async function run() {
     // 2. Mobile 390x844 layout & interaction check
     const mCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const mPage = await mCtx.newPage();
-    mPage.on('console', msg => { if (msg.type() === 'error') errors.push(`mobile console: ${msg.text()}`); });
+    mPage.on('console', msg => {
+      if (msg.type() === 'error') errors.push(`mobile console: ${msg.text()}`);
+    });
     mPage.on('pageerror', err => errors.push(`mobile pageerror: ${err.message}`));
 
-    await mPage.goto(`${BASE}/leader.html?exam=${encodeURIComponent(exam.id)}&view=compare`, { waitUntil: 'networkidle' });
+    await mPage.goto(`${BASE}/leader.html?exam=${encodeURIComponent(exam.id)}&view=compare`, {
+      waitUntil: 'networkidle',
+    });
     await mPage.waitForSelector('[data-action="compare-tab"][data-tab="students"]');
     await mPage.click('[data-action="compare-tab"][data-tab="students"]');
     await mPage.waitForSelector('td[data-edit-cell]');

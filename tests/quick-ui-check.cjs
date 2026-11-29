@@ -26,7 +26,9 @@ fs.mkdirSync(evidence, { recursive: true });
       await page.waitForSelector('#rules-section:not([hidden])');
       assert((await page.locator('#dataset-summary').innerText()).includes('967'));
       await page.locator('#generate-button').click();
-      await page.waitForFunction(() => !document.querySelector('#generate-button').disabled && !document.querySelector('#results-section').hidden);
+      await page.waitForFunction(
+        () => !document.querySelector('#generate-button').disabled && !document.querySelector('#results-section').hidden
+      );
       assert((await page.locator('#result-summary').innerText()).includes('942'));
       await page.locator('#table-search').fill('不存在的学生');
       assert.equal(await page.locator('#table-container tbody tr').count(), 0);
@@ -38,7 +40,9 @@ fs.mkdirSync(evidence, { recursive: true });
       assert.equal(await page.locator('#page-label').innerText(), '2 / 20');
       await page.locator('[data-scope="custom"]').click();
       await page.locator('#class-options input').evaluateAll(elements => {
-        elements.forEach(element => { element.checked = false; });
+        elements.forEach(element => {
+          element.checked = false;
+        });
         elements[0].dispatchEvent(new Event('change', { bubbles: true }));
       });
       await page.locator('#generate-button').click();

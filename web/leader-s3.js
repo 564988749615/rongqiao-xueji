@@ -52,7 +52,9 @@
         </div>
         <span class="badge ${configured ? 'success' : ''}">${configured ? `已配置 · ${e(cfg.bucket)}` : '未配置'}</span>
       </div>
-      ${configured ? `
+      ${
+        configured
+          ? `
         <div class="s3-meta-strip">
           <span><b>服务：</b>${e(providerLabel)}（${e(cfg.endpoint)}）</span>
           <span><b>目录：</b>${e(cfg.prefix)}</span>
@@ -65,12 +67,14 @@
           <button type="button" class="btn secondary" data-action="s3-snapshots">云端快照与恢复</button>
           <button type="button" class="btn secondary" data-action="s3-config">连接设置</button>
         </div>
-      ` : `
+      `
+          : `
         <p class="inline-help" style="margin:0 0 14px">内置 <strong>缤纷云 Bitiful S4</strong>（<code>https://s3.bitiful.net</code>）一键预设，也兼容 Cloudflare R2、阿里云 OSS、腾讯云 COS 与 MinIO。适合办公室电脑与家用 Mac 之间安全同步数据。</p>
         <div class="storage-actions">
           <button type="button" class="btn primary" data-action="s3-config">配置缤纷云 / S3 存储</button>
         </div>
-      `}
+      `
+      }
       <div id="s3-card-result" role="status"></div>
     </section>`;
   }
@@ -192,8 +196,22 @@
         <div class="s3-diff-stat"><small>教研记录新增 / 更新</small><strong>+${nAdd} / ${nUpd}</strong></div>
         <div class="s3-diff-stat"><small>教师配置新增 / 更新</small><strong>+${tAdd} / ${tUpd}</strong></div>
       </div>
-      ${exAdd.length ? `<p class="inline-help" style="margin:6px 0 0"><b>将新增的考试：</b>${exAdd.slice(0, 8).map(x => `${e(x.grade)}·${e(x.name)}`).join('、')}${exAdd.length > 8 ? ` 等 ${exAdd.length} 场` : ''}</p>` : ''}
-      ${exUpd.length ? `<p class="inline-help" style="margin:4px 0 0"><b>云端较新待合并的考试：</b>${exUpd.slice(0, 6).map(x => `${e(x.name)}（${e((x.changes || []).join('/'))}）`).join('、')}</p>` : ''}
+      ${
+        exAdd.length
+          ? `<p class="inline-help" style="margin:6px 0 0"><b>将新增的考试：</b>${exAdd
+              .slice(0, 8)
+              .map(x => `${e(x.grade)}·${e(x.name)}`)
+              .join('、')}${exAdd.length > 8 ? ` 等 ${exAdd.length} 场` : ''}</p>`
+          : ''
+      }
+      ${
+        exUpd.length
+          ? `<p class="inline-help" style="margin:4px 0 0"><b>云端较新待合并的考试：</b>${exUpd
+              .slice(0, 6)
+              .map(x => `${e(x.name)}（${e((x.changes || []).join('/'))}）`)
+              .join('、')}</p>`
+          : ''
+      }
       ${defNewer ? '<p class="inline-help" style="margin:4px 0 0"><b>全校默认口径：</b>云端版本较本机更新，智能合并时将同步更新。</p>' : ''}
       ${exLoc.length ? `<p class="inline-help" style="margin:4px 0 0"><b>仅本机保留：</b>${exLoc.length} 场本机独有考试（合并恢复<b>绝不会删除</b>本机独有数据）。</p>` : ''}
       ${!hasAnyUpdate ? '<p class="inline-help" style="margin:6px 0 0">本机数据已是最新，与该云端快照没有需要拉取的新增或更新项。</p>' : ''}
@@ -215,9 +233,13 @@
     </div>
     <div id="s3-snap-error" class="error" hidden></div>
     ${diffPreviewHTML(diffPreview)}
-    ${list.length ? `<div class="table-wrap"><table>
+    ${
+      list.length
+        ? `<div class="table-wrap"><table>
       <thead><tr><th>云端快照</th><th class="number">大小</th><th>上传时间</th><th>操作</th></tr></thead>
-      <tbody>${list.map(item => `<tr>
+      <tbody>${list
+        .map(
+          item => `<tr>
         <td>${item.is_latest ? '<span class="badge success" style="margin-right:6px">最新</span>' : ''}<strong>${e(item.name)}</strong></td>
         <td class="number">${e(formatSize(item.size))}</td>
         <td>${e(formatTime(item.last_modified))}</td>
@@ -225,9 +247,20 @@
           <button type="button" class="text-button" data-action="s3-diff" data-key="${e(item.key)}">对比并恢复</button>
           ${item.is_latest ? '' : `<button type="button" class="text-button danger" data-action="s3-delete" data-key="${e(item.key)}">${confirmDeleteKey === item.key ? '确认删除' : '删除'}</button>`}
         </td>
-      </tr>`).join('')}</tbody>
-    </table></div>` : '<p class="muted">云端目录下还没有备份快照。点击上方「立即上传新快照」即可将当前全部考试档案同步到云端。</p>'}`;
+      </tr>`
+        )
+        .join('')}</tbody>
+    </table></div>`
+        : '<p class="muted">云端目录下还没有备份快照。点击上方「立即上传新快照」即可将当前全部考试档案同步到云端。</p>'
+    }`;
   }
 
-  window.LeaderS3 = { PRESETS, renderS3CardHTML, configDrawerHTML, readConfigForm, bindConfigForm, snapshotsDrawerHTML };
+  window.LeaderS3 = {
+    PRESETS,
+    renderS3CardHTML,
+    configDrawerHTML,
+    readConfigForm,
+    bindConfigForm,
+    snapshotsDrawerHTML,
+  };
 })();

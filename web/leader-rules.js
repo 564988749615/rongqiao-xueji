@@ -5,10 +5,10 @@
   const { option } = Z;
 
   const DEFAULTS = {
-    cutoff_ratio: 0.30,
+    cutoff_ratio: 0.3,
     cutoff_rounding: 'floor',
-    high_ratio: 0.20,
-    main_ratio: 0.40,
+    high_ratio: 0.2,
+    main_ratio: 0.4,
     borderline_band: 30,
     tie_mode: 'competition',
     zero_policy: 'exclude',
@@ -22,17 +22,17 @@
     mentor_range: [180, 300],
     score_bin_step: 50,
     abc_bounds: [
-      { label: 'A', pct: 0.30 },
-      { label: 'B', pct: 0.80 },
-      { label: 'C', pct: 1.00 },
+      { label: 'A', pct: 0.3 },
+      { label: 'B', pct: 0.8 },
+      { label: 'C', pct: 1.0 },
     ],
     level_bounds: [
       { label: 'A1', pct: 0.18 },
-      { label: 'A2', pct: 0.30 },
+      { label: 'A2', pct: 0.3 },
       { label: 'B1', pct: 0.55 },
-      { label: 'B2', pct: 0.80 },
-      { label: 'C1', pct: 0.90 },
-      { label: 'C2', pct: 1.00 },
+      { label: 'B2', pct: 0.8 },
+      { label: 'C1', pct: 0.9 },
+      { label: 'C2', pct: 1.0 },
     ],
   };
 
@@ -45,11 +45,15 @@
 
   function gradeRowsHTML(prefix, items) {
     const canRemove = items.length > 2;
-    return items.map((item, i) => `<tr>
+    return items
+      .map(
+        (item, i) => `<tr>
       <td><input type="text" data-${prefix}-label="${i}" value="${e(item.label)}" maxlength="8" required></td>
       <td><input type="number" data-${prefix}-pct="${i}" value="${pctNum(item.pct)}" min="0.5" max="100" step="0.5" required></td>
       <td class="rules-grade-op"><button type="button" class="rules-grade-del" data-grade-remove="${prefix}" data-index="${i}" title="删除该档" aria-label="删除该档"${canRemove ? '' : ' disabled'}>×</button></td>
-    </tr>`).join('');
+    </tr>`
+      )
+      .join('');
   }
 
   function ruleMarkPresetsHTML() {
@@ -63,15 +67,24 @@
     const showScopeActions = opts.showScopeActions !== false;
     const submitLabel = opts.submitLabel || '保存并重新计算';
     const classes = r.classes || dataset.classes;
-    const orderedSubjects = Array.isArray(r.subject_order) && r.subject_order.length
-      ? [...r.subject_order.filter(s => dataset.subjects.includes(s)), ...dataset.subjects.filter(s => !r.subject_order.includes(s))]
-      : [...dataset.subjects];
+    const orderedSubjects =
+      Array.isArray(r.subject_order) && r.subject_order.length
+        ? [
+            ...r.subject_order.filter(s => dataset.subjects.includes(s)),
+            ...dataset.subjects.filter(s => !r.subject_order.includes(s)),
+          ]
+        : [...dataset.subjects];
     const totalSubjects = r.total_subjects || dataset.subjects;
     const abc = Array.isArray(r.abc_bounds) && r.abc_bounds.length ? r.abc_bounds : DEFAULTS.abc_bounds;
     const levels = Array.isArray(r.level_bounds) && r.level_bounds.length ? r.level_bounds : DEFAULTS.level_bounds;
-    const topNodesText = (Array.isArray(r.top_nodes) && r.top_nodes.length ? r.top_nodes : DEFAULTS.top_nodes).join(',');
-    const weakCutoffsText = (Array.isArray(r.weak_cutoffs) && r.weak_cutoffs.length ? r.weak_cutoffs : DEFAULTS.weak_cutoffs).join(',');
-    const mentorText = Array.isArray(r.mentor_range) && r.mentor_range.length === 2 ? `${r.mentor_range[0]}-${r.mentor_range[1]}` : '';
+    const topNodesText = (Array.isArray(r.top_nodes) && r.top_nodes.length ? r.top_nodes : DEFAULTS.top_nodes).join(
+      ','
+    );
+    const weakCutoffsText = (
+      Array.isArray(r.weak_cutoffs) && r.weak_cutoffs.length ? r.weak_cutoffs : DEFAULTS.weak_cutoffs
+    ).join(',');
+    const mentorText =
+      Array.isArray(r.mentor_range) && r.mentor_range.length === 2 ? `${r.mentor_range[0]}-${r.mentor_range[1]}` : '';
 
     return `<form id="rules-form" class="rules-modal-form" data-id="${e(id)}">
       <div class="tab-strip rules-tabs" role="tablist">
@@ -205,12 +218,16 @@
           <table class="rules-subject-table">
             <thead><tr><th>科目</th><th>满分（选填）</th><th style="text-align:center">计入总分</th><th>顺序</th></tr></thead>
             <tbody>
-              ${orderedSubjects.map((sub, idx) => `<tr>
+              ${orderedSubjects
+                .map(
+                  (sub, idx) => `<tr>
                 <td><strong>${e(sub)}</strong></td>
                 <td><input name="fullmark" data-subject="${e(sub)}" type="number" min="0.1" step="any" value="${r.full_marks?.[sub] ?? ''}" placeholder="未确认"></td>
                 <td style="text-align:center"><input type="checkbox" name="subjects" value="${e(sub)}" ${totalSubjects.includes(sub) ? 'checked' : ''}></td>
                 <td><input name="sub_order" data-subject="${e(sub)}" type="number" min="1" max="99" step="1" value="${idx + 1}" class="rules-num-xs"></td>
-              </tr>`).join('')}
+              </tr>`
+                )
+                .join('')}
             </tbody>
           </table>
         </div>
@@ -248,10 +265,14 @@
       </div>
 
       <div id="rules-error" class="error" hidden></div>
-      ${showScopeActions ? `<div class="rules-scope-options">
+      ${
+        showScopeActions
+          ? `<div class="rules-scope-options">
         <label class="rules-scope-check"><input type="checkbox" name="save_as_default"><span>设为新建考试默认口径（后续导入自动沿用）</span></label>
         <label class="rules-scope-check"><input type="checkbox" name="apply_to_grade"><span>同步公共口径到本年级全部考试（统一历次对比标准）</span></label>
-      </div>` : ''}
+      </div>`
+          : ''
+      }
       <div class="rules-footer-bar">
         <div class="rules-footer-left">
           <button type="button" class="btn secondary small" data-rules-io="import">导入参数表…</button>
@@ -275,11 +296,13 @@
     if (!classes.length) throw new Error('请至少选择一个纳入统计的班级。');
     if (!totalSubjects.length) throw new Error('请至少勾选一门计入总分的科目。');
 
-    const orderItems = [...form.querySelectorAll('[name="sub_order"]')].map((input, idx) => ({
-      subject: input.dataset.subject,
-      order: Number(input.value) || (idx + 1),
-      idx,
-    })).sort((a, b) => a.order - b.order || a.idx - b.idx);
+    const orderItems = [...form.querySelectorAll('[name="sub_order"]')]
+      .map((input, idx) => ({
+        subject: input.dataset.subject,
+        order: Number(input.value) || idx + 1,
+        idx,
+      }))
+      .sort((a, b) => a.order - b.order || a.idx - b.idx);
     const subjectOrder = orderItems.map(x => x.subject);
 
     const fullMarks = {};
@@ -308,7 +331,12 @@
     };
 
     const parseInts = (raw, label) => {
-      const vals = String(raw || '').replace(/，/g, ',').split(',').map(x => x.trim()).filter(Boolean).map(Number);
+      const vals = String(raw || '')
+        .replace(/，/g, ',')
+        .split(',')
+        .map(x => x.trim())
+        .filter(Boolean)
+        .map(Number);
       if (!vals.length || vals.some(v => !Number.isInteger(v) || v <= 0)) {
         throw new Error(`${label}应为逗号分隔的正整数。`);
       }
@@ -318,11 +346,16 @@
     const mentorRaw = String(data.get('mentor_range') || '').trim();
     let mentorRange = null;
     if (mentorRaw) {
-      const parts = mentorRaw.replace(/[—–~]/g, '-').split('-').map(x => x.trim()).filter(Boolean);
+      const parts = mentorRaw
+        .replace(/[—–~]/g, '-')
+        .split('-')
+        .map(x => x.trim())
+        .filter(Boolean);
       if (parts.length !== 2 || parts.some(p => !/^\d+$/.test(p))) {
         throw new Error('导师制名单范围格式应为“起-止”，例如 180-300。');
       }
-      const lo = Number(parts[0]), hi = Number(parts[1]);
+      const lo = Number(parts[0]),
+        hi = Number(parts[1]);
       if (lo < 1 || hi < lo) throw new Error('导师制名单范围需满足 1 ≤ 起始 ≤ 截止。');
       mentorRange = [lo, hi];
     }
@@ -394,22 +427,35 @@
             { label: 'A', pct: 0.25 },
             { label: 'B', pct: 0.55 },
             { label: 'C', pct: 0.85 },
-            { label: 'D', pct: 1.00 },
+            { label: 'D', pct: 1.0 },
           ]);
           Z.notice('已将学生等级切换为 ABCD 四级（25% / 55% / 85% / 100%）。');
           return;
         }
         const is2040 = key === '2040';
-        repaintGrades('abc', is2040
-          ? [{ label: 'A', pct: 0.40 }, { label: 'B', pct: 0.80 }, { label: 'C', pct: 1.00 }]
-          : DEFAULTS.abc_bounds);
-        repaintGrades('lvl', is2040
-          ? [
-              { label: 'A1', pct: 0.20 }, { label: 'A2', pct: 0.40 },
-              { label: 'B1', pct: 0.60 }, { label: 'B2', pct: 0.80 },
-              { label: 'C1', pct: 0.90 }, { label: 'C2', pct: 1.00 },
-            ]
-          : DEFAULTS.level_bounds);
+        repaintGrades(
+          'abc',
+          is2040
+            ? [
+                { label: 'A', pct: 0.4 },
+                { label: 'B', pct: 0.8 },
+                { label: 'C', pct: 1.0 },
+              ]
+            : DEFAULTS.abc_bounds
+        );
+        repaintGrades(
+          'lvl',
+          is2040
+            ? [
+                { label: 'A1', pct: 0.2 },
+                { label: 'A2', pct: 0.4 },
+                { label: 'B1', pct: 0.6 },
+                { label: 'B2', pct: 0.8 },
+                { label: 'C1', pct: 0.9 },
+                { label: 'C2', pct: 1.0 },
+              ]
+            : DEFAULTS.level_bounds
+        );
         Z.notice(is2040 ? '已填入 20%/40% 双线常用等级比例，点击“保存并重新计算”生效。' : '已恢复默认等级比例。');
       });
     });
@@ -425,12 +471,14 @@
         const lastIdx = rows.length - 1;
         const prevPct = lastIdx > 0 ? rows[lastIdx - 1].pct : 0;
         const midPct = Math.min(99, Math.max(prevPct + 1, Math.round((prevPct + 100) / 2)));
-        const nextLabel = prefix === 'abc'
-          ? String.fromCharCode(65 + Math.min(25, rows.length))
-          : `L${rows.length + 1}`;
+        const nextLabel =
+          prefix === 'abc' ? String.fromCharCode(65 + Math.min(25, rows.length)) : `L${rows.length + 1}`;
         rows.splice(lastIdx, 0, { label: nextLabel, pct: midPct / 100 });
         rows[rows.length - 1].pct = 1;
-        repaintGrades(prefix, rows.map(x => ({ label: x.label, pct: x.pct > 1 ? x.pct / 100 : x.pct })));
+        repaintGrades(
+          prefix,
+          rows.map(x => ({ label: x.label, pct: x.pct > 1 ? x.pct / 100 : x.pct }))
+        );
       });
     });
 
@@ -443,7 +491,10 @@
       if (rows.length <= 2) return;
       rows.splice(idx, 1);
       rows[rows.length - 1].pct = 100;
-      repaintGrades(prefix, rows.map(x => ({ label: x.label, pct: x.pct > 1 ? x.pct / 100 : x.pct })));
+      repaintGrades(
+        prefix,
+        rows.map(x => ({ label: x.label, pct: x.pct > 1 ? x.pct / 100 : x.pct }))
+      );
     });
 
     const importInput = form.querySelector('#rules-import-file');
@@ -456,7 +507,10 @@
             Z.notice('已导出当前口径参数表，可在其他考试中一键导入复用。');
           } catch (err) {
             const errEl = form.querySelector('#rules-error');
-            if (errEl) { errEl.textContent = err.message; errEl.hidden = false; }
+            if (errEl) {
+              errEl.textContent = err.message;
+              errEl.hidden = false;
+            }
           }
         } else if (mode === 'import') {
           importInput?.click();
@@ -466,24 +520,45 @@
             const defRules = res.rules || DEFAULTS;
             const currentMarks = defRules.full_marks || {};
             const filteredMarks = {};
-            dataset.subjects.forEach(s => { if (currentMarks[s] != null) filteredMarks[s] = currentMarks[s]; });
+            dataset.subjects.forEach(s => {
+              if (currentMarks[s] != null) filteredMarks[s] = currentMarks[s];
+            });
             const activeTab = form.querySelector('[data-rules-tab].active')?.dataset.rulesTab || 'common';
-            onReRender({
-              ...DEFAULTS,
-              ...defRules,
-              classes: dataset.classes,
-              total_subjects: dataset.subjects,
-              subject_order: dataset.subjects,
-              full_marks: filteredMarks,
-            }, activeTab);
-            Z.notice(res.has_custom ? '已载入学校已保存的默认口径，核对后点击保存生效。' : '尚未设置自定义默认口径，已载入系统默认口径。');
+            onReRender(
+              {
+                ...DEFAULTS,
+                ...defRules,
+                classes: dataset.classes,
+                total_subjects: dataset.subjects,
+                subject_order: dataset.subjects,
+                full_marks: filteredMarks,
+              },
+              activeTab
+            );
+            Z.notice(
+              res.has_custom
+                ? '已载入学校已保存的默认口径，核对后点击保存生效。'
+                : '尚未设置自定义默认口径，已载入系统默认口径。'
+            );
           } catch (err) {
             const errEl = form.querySelector('#rules-error');
-            if (errEl) { errEl.textContent = err.message; errEl.hidden = false; }
+            if (errEl) {
+              errEl.textContent = err.message;
+              errEl.hidden = false;
+            }
           }
         } else if (mode === 'reset') {
           const activeTab = form.querySelector('[data-rules-tab].active')?.dataset.rulesTab || 'common';
-          onReRender({ ...DEFAULTS, classes: dataset.classes, total_subjects: dataset.subjects, subject_order: dataset.subjects, full_marks: {} }, activeTab);
+          onReRender(
+            {
+              ...DEFAULTS,
+              classes: dataset.classes,
+              total_subjects: dataset.subjects,
+              subject_order: dataset.subjects,
+              full_marks: {},
+            },
+            activeTab
+          );
           Z.notice('已恢复出厂默认口径，点击“保存并重新计算”生效。');
         }
       });
@@ -511,7 +586,10 @@
           Z.notice('已导入参数表，请核对后点击“保存并重新计算”。');
         } catch (err) {
           const errEl = form.querySelector('#rules-error');
-          if (errEl) { errEl.textContent = err.message || '参数表不是有效的 JSON 文件。'; errEl.hidden = false; }
+          if (errEl) {
+            errEl.textContent = err.message || '参数表不是有效的 JSON 文件。';
+            errEl.hidden = false;
+          }
         } finally {
           importInput.value = '';
         }

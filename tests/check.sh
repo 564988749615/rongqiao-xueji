@@ -20,6 +20,13 @@ else
   echo 'skipped: uvx not installed'
 fi
 
+step 'javascript formatting (prettier, config in .prettierrc.json)'
+if command -v npx >/dev/null 2>&1; then
+  npx --yes prettier@3 --check --log-level warn web/*.js tests/*.cjs || fail prettier
+else
+  echo 'skipped: npx not installed'
+fi
+
 step 'javascript syntax and shared formatter contract'
 for f in web/*.js tests/*.cjs; do node --check "$f" || fail "syntax $f"; done
 node tests/common-format-check.cjs || fail common-format-check

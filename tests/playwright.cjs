@@ -11,6 +11,8 @@ for (const candidate of candidates) {
   try {
     module.exports = require(candidate);
     return;
-  } catch (_) { /* try the next location */ }
+  } catch (_) {
+    /* try the next location */
+  }
 }
 throw new Error('Playwright not found. Install it (npm i playwright) or set PLAYWRIGHT_MODULE.');

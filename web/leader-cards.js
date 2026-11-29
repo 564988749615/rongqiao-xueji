@@ -9,26 +9,43 @@
     if (valid.length < 3) {
       return '<div class="sc-chart-empty">有效学科不足 3 科，暂不绘制雷达图</div>';
     }
-    const size = 196, cx = size / 2, cy = size / 2, rMax = 66;
+    const size = 196,
+      cx = size / 2,
+      cy = size / 2,
+      rMax = 66;
     const count = valid.length;
     const polar = (idx, ratio) => {
       const ang = -Math.PI / 2 + (idx * 2 * Math.PI) / count;
       return [cx + Math.cos(ang) * rMax * ratio, cy + Math.sin(ang) * rMax * ratio];
     };
-    const rings = [0.25, 0.5, 0.75, 1].map(ratio => {
-      const pts = valid.map((_, i) => polar(i, ratio).map(v => v.toFixed(1)).join(',')).join(' ');
-      return `<polygon points="${pts}" fill="none" stroke="#d8d1e6" stroke-width="${ratio === 1 ? 1.1 : 0.75}" stroke-dasharray="${ratio === 0.5 ? '3 2' : 'none'}"/>`;
-    }).join('');
-    const spokes = valid.map((s, i) => {
-      const [x2, y2] = polar(i, 1);
-      const [lx, ly] = polar(i, 1.24);
-      const anchor = Math.abs(lx - cx) < 8 ? 'middle' : lx > cx ? 'start' : 'end';
-      return `<line x1="${cx}" y1="${cy}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#e3ddef" stroke-width="0.8"/>`
-        + `<text x="${lx.toFixed(1)}" y="${(ly + 3.5).toFixed(1)}" text-anchor="${anchor}" font-size="9.5" fill="#3b3250" font-weight="600">${e(s.subject)}</text>`;
-    }).join('');
+    const rings = [0.25, 0.5, 0.75, 1]
+      .map(ratio => {
+        const pts = valid
+          .map((_, i) =>
+            polar(i, ratio)
+              .map(v => v.toFixed(1))
+              .join(',')
+          )
+          .join(' ');
+        return `<polygon points="${pts}" fill="none" stroke="#d8d1e6" stroke-width="${ratio === 1 ? 1.1 : 0.75}" stroke-dasharray="${ratio === 0.5 ? '3 2' : 'none'}"/>`;
+      })
+      .join('');
+    const spokes = valid
+      .map((s, i) => {
+        const [x2, y2] = polar(i, 1);
+        const [lx, ly] = polar(i, 1.24);
+        const anchor = Math.abs(lx - cx) < 8 ? 'middle' : lx > cx ? 'start' : 'end';
+        return (
+          `<line x1="${cx}" y1="${cy}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#e3ddef" stroke-width="0.8"/>` +
+          `<text x="${lx.toFixed(1)}" y="${(ly + 3.5).toFixed(1)}" text-anchor="${anchor}" font-size="9.5" fill="#3b3250" font-weight="600">${e(s.subject)}</text>`
+        );
+      })
+      .join('');
     const dataPts = valid.map((s, i) => polar(i, Math.max(0.08, Math.min(1, Number(s.pr) / 100))));
     const poly = `<polygon points="${dataPts.map(p => p.map(v => v.toFixed(1)).join(',')).join(' ')}" fill="rgba(111,78,184,0.20)" stroke="#6f4eb8" stroke-width="1.8"/>`;
-    const dots = dataPts.map(([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.6" fill="#6f4eb8"/>`).join('');
+    const dots = dataPts
+      .map(([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.6" fill="#6f4eb8"/>`)
+      .join('');
     return `<svg class="sc-radar" viewBox="0 0 ${size} ${size}" role="img" aria-label="学科均衡雷达图">${rings}${spokes}${poly}${dots}</svg>`;
   }
 
@@ -37,7 +54,12 @@
     if (valid.length < 2) {
       return '<div class="sc-chart-empty">导入同年级多场考试后，此处自动绘制个人成长曲线</div>';
     }
-    const w = 228, h = 112, pl = 28, pr = 16, top = 20, bot = 84;
+    const w = 228,
+      h = 112,
+      pl = 28,
+      pr = 16,
+      top = 20,
+      bot = 84;
     const vals = valid.map(x => Number(x.pr));
     const lo = Math.max(0, Math.floor((Math.min(...vals) - 10) / 10) * 10);
     const hi = Math.min(100, Math.ceil((Math.max(...vals) + 10) / 10) * 10);
@@ -45,53 +67,78 @@
     const xFor = i => pl + (i * (w - pl - pr)) / (valid.length - 1);
     const yFor = v => bot - ((v - lo) / span) * (bot - top);
     const pts = valid.map((item, i) => [xFor(i), yFor(Number(item.pr))]);
-    const ticks = [lo, Math.round((lo + hi) / 2), hi].map(v => {
-      const y = yFor(v);
-      return `<line x1="${pl}" y1="${y.toFixed(1)}" x2="${w - pr}" y2="${y.toFixed(1)}" stroke="#e6e1f0" stroke-width="0.8"/>`
-        + `<text x="${pl - 4}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="8.5" fill="#776d8c">${v}</text>`;
-    }).join('');
-    const labels = pts.map(([x, y], i) => (
-      `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3" fill="#fff" stroke="#6f4eb8" stroke-width="1.8"/>`
-      + `<text x="${x.toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle" font-size="8.5" fill="#4f358c" font-weight="650">${n(vals[i], 0)}</text>`
-      + `<text x="${x.toFixed(1)}" y="${h - 8}" text-anchor="middle" font-size="8" fill="#6f6680">${e((valid[i].date || valid[i].exam_name || '').slice(-5))}</text>`
-    )).join('');
+    const ticks = [lo, Math.round((lo + hi) / 2), hi]
+      .map(v => {
+        const y = yFor(v);
+        return (
+          `<line x1="${pl}" y1="${y.toFixed(1)}" x2="${w - pr}" y2="${y.toFixed(1)}" stroke="#e6e1f0" stroke-width="0.8"/>` +
+          `<text x="${pl - 4}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="8.5" fill="#776d8c">${v}</text>`
+        );
+      })
+      .join('');
+    const labels = pts
+      .map(
+        ([x, y], i) =>
+          `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3" fill="#fff" stroke="#6f4eb8" stroke-width="1.8"/>` +
+          `<text x="${x.toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle" font-size="8.5" fill="#4f358c" font-weight="650">${n(vals[i], 0)}</text>` +
+          `<text x="${x.toFixed(1)}" y="${h - 8}" text-anchor="middle" font-size="8" fill="#6f6680">${e((valid[i].date || valid[i].exam_name || '').slice(-5))}</text>`
+      )
+      .join('');
     return `<svg class="sc-spark" viewBox="0 0 ${w} ${h}" role="img" aria-label="个人年级百分位成长走势">${ticks}<polyline fill="none" stroke="#6f4eb8" stroke-width="2" points="${pts.map(p => p.map(v => v.toFixed(1)).join(',')).join(' ')}"/>${labels}</svg>`;
   }
 
   function singleCardHTML(card, meta, { hideRank = true, hideScore = false, compact = true } = {}) {
-    const subRows = (card.subjects || []).map(s => {
-      const prVal = s.pr != null ? Math.max(0, Math.min(100, Number(s.pr))) : null;
-      const lvlText = e(s.level !== '—' ? s.level : s.grade);
-      const prHTML = prVal == null ? '—' : `<span class="pr-bar"><i style="width:${prVal}%"></i></span><span class="pr-num">${n(prVal, 0)}%</span>`;
-      if (hideScore) {
-        let posLabel = '—', posCls = '';
-        if (prVal != null) {
-          if (prVal >= 80) { posLabel = '明显优势'; posCls = 'pos'; }
-          else if (prVal >= 55) { posLabel = '稳健良好'; posCls = 'pos'; }
-          else if (prVal >= 35) { posLabel = '中段可提'; }
-          else { posLabel = '优先夯基'; posCls = 'neg'; }
-        }
-        return `<tr>
+    const subRows = (card.subjects || [])
+      .map(s => {
+        const prVal = s.pr != null ? Math.max(0, Math.min(100, Number(s.pr))) : null;
+        const lvlText = e(s.level !== '—' ? s.level : s.grade);
+        const prHTML =
+          prVal == null
+            ? '—'
+            : `<span class="pr-bar"><i style="width:${prVal}%"></i></span><span class="pr-num">${n(prVal, 0)}%</span>`;
+        if (hideScore) {
+          let posLabel = '—',
+            posCls = '';
+          if (prVal != null) {
+            if (prVal >= 80) {
+              posLabel = '明显优势';
+              posCls = 'pos';
+            } else if (prVal >= 55) {
+              posLabel = '稳健良好';
+              posCls = 'pos';
+            } else if (prVal >= 35) {
+              posLabel = '中段可提';
+            } else {
+              posLabel = '优先夯基';
+              posCls = 'neg';
+            }
+          }
+          return `<tr>
           <td class="sub-name">${e(s.subject)}</td>
           <td class="center"><span class="lvl-pill">${lvlText}</span></td>
           <td class="pr-cell">${prHTML}</td>
           <td class="center ${posCls}">${posLabel}</td>
         </tr>`;
-      }
-      const diffTxt = s.mean_diff == null ? '—' : `${s.mean_diff >= 0 ? '+' : ''}${n(s.mean_diff, 1)}`;
-      const diffCls = s.mean_diff == null ? '' : s.mean_diff >= 0 ? 'pos' : 'neg';
-      return `<tr>
+        }
+        const diffTxt = s.mean_diff == null ? '—' : `${s.mean_diff >= 0 ? '+' : ''}${n(s.mean_diff, 1)}`;
+        const diffCls = s.mean_diff == null ? '' : s.mean_diff >= 0 ? 'pos' : 'neg';
+        return `<tr>
         <td class="sub-name">${e(s.subject)}</td>
         <td class="num"><b>${s.score == null ? '缺' : n(s.score, 1)}</b>${s.full_mark ? `<small>/${n(s.full_mark, 0)}</small>` : ''}</td>
         <td class="center"><span class="lvl-pill">${lvlText}</span></td>
         <td class="pr-cell">${prHTML}</td>
         <td class="num ${diffCls}">${diffTxt}</td>
       </tr>`;
-    }).join('');
+      })
+      .join('');
 
     const adv = card.advice || {};
     const verStamp = Z.versionLabel(meta);
-    const modeTag = hideScore ? '仅等级与相对强弱（零分零名次）' : (hideRank ? '仅含本人成绩（已隐藏名次）' : '仅含本人成绩（隐私保护版）');
+    const modeTag = hideScore
+      ? '仅等级与相对强弱（零分零名次）'
+      : hideRank
+        ? '仅含本人成绩（已隐藏名次）'
+        : '仅含本人成绩（隐私保护版）';
     const hideEffectiveRank = hideRank || hideScore;
     return `<article class="student-card ${compact ? 'is-compact' : 'is-full'}">
       <header class="sc-header">
@@ -105,26 +152,30 @@
         </div>
       </header>
       <div class="sc-kpis">
-        ${hideScore
-          ? `<div class="sc-kpi"><small>学业等级</small><strong>${e(card.total_level !== '—' ? card.total_level : card.total_grade)}</strong></div>
+        ${
+          hideScore
+            ? `<div class="sc-kpi"><small>学业等级</small><strong>${e(card.total_level !== '—' ? card.total_level : card.total_grade)}</strong></div>
              <div class="sc-kpi"><small>参评学科</small><strong>${(card.subjects || []).length}<em>科</em></strong></div>`
-          : `<div class="sc-kpi"><small>总分</small><strong>${card.total == null ? '—' : n(card.total, 1)}${card.full_total ? `<em>/${n(card.full_total, 0)}</em>` : '<em>分</em>'}</strong></div>
-             <div class="sc-kpi"><small>学业等级</small><strong>${e(card.total_level !== '—' ? card.total_level : card.total_grade)}</strong></div>`}
+            : `<div class="sc-kpi"><small>总分</small><strong>${card.total == null ? '—' : n(card.total, 1)}${card.full_total ? `<em>/${n(card.full_total, 0)}</em>` : '<em>分</em>'}</strong></div>
+             <div class="sc-kpi"><small>学业等级</small><strong>${e(card.total_level !== '—' ? card.total_level : card.total_grade)}</strong></div>`
+        }
         <div class="sc-kpi accent">
           <small>年级百分位（PR）</small>
           <strong>${card.pr == null ? '—' : `超越 ${n(card.pr, 1)}%`}</strong>
         </div>
         <div class="sc-kpi">
           <small>${hideEffectiveRank ? '标准分（T分）' : '年级参考位次'}</small>
-          <strong>${hideEffectiveRank ? (card.t_score == null ? '—' : n(card.t_score, 1)) : (card.rank == null ? '—' : `${n(card.rank, 0)} / ${n(card.participants, 0)}`)}</strong>
+          <strong>${hideEffectiveRank ? (card.t_score == null ? '—' : n(card.t_score, 1)) : card.rank == null ? '—' : `${n(card.rank, 0)} / ${n(card.participants, 0)}`}</strong>
         </div>
       </div>
       <div class="sc-body">
         <div class="sc-table-col">
           <table>
-            <thead>${hideScore
-              ? '<tr><th>学科</th><th class="center">等级</th><th>学科年级百分位</th><th class="center">强弱定位</th></tr>'
-              : '<tr><th>学科</th><th class="num">得分</th><th class="center">等级</th><th>学科年级百分位</th><th class="num">较均分</th></tr>'}</thead>
+            <thead>${
+              hideScore
+                ? '<tr><th>学科</th><th class="center">等级</th><th>学科年级百分位</th><th class="center">强弱定位</th></tr>'
+                : '<tr><th>学科</th><th class="num">得分</th><th class="center">等级</th><th>学科年级百分位</th><th class="num">较均分</th></tr>'
+            }</thead>
             <tbody>${subRows}</tbody>
           </table>
         </div>
@@ -133,10 +184,14 @@
             <div class="sc-chart-title">学科均衡雷达图<span>按学科年级百分位绘制，越向外越强</span></div>
             ${radarSVG(card.subjects)}
           </div>
-          ${!compact || (card.history || []).length >= 2 ? `<div class="sc-chart-box">
+          ${
+            !compact || (card.history || []).length >= 2
+              ? `<div class="sc-chart-box">
             <div class="sc-chart-title">历次成长曲线<span>年级百分位（已消除试卷难易波动）</span></div>
             ${historySparkSVG(card.history)}
-          </div>` : ''}
+          </div>`
+              : ''
+          }
         </div>
       </div>
       <div class="sc-advice">
@@ -162,7 +217,9 @@
     const perPage = compact ? 2 : 1;
     for (let i = 0; i < cards.length; i += perPage) {
       const slice = cards.slice(i, i + perPage);
-      pages.push(`<section class="a4-sheet ${compact ? 'sheet-two' : 'sheet-one'}">${slice.map(c => singleCardHTML(c, meta, { hideRank, hideScore, compact })).join(compact && slice.length === 2 ? '<div class="cut-line"><span>沿此虚线裁切</span></div>' : '')}</section>`);
+      pages.push(
+        `<section class="a4-sheet ${compact ? 'sheet-two' : 'sheet-one'}">${slice.map(c => singleCardHTML(c, meta, { hideRank, hideScore, compact })).join(compact && slice.length === 2 ? '<div class="cut-line"><span>沿此虚线裁切</span></div>' : '')}</section>`
+      );
     }
 
     const doc = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
@@ -254,7 +311,7 @@
 
   function cardsDrawerHTML(analysis, defaultClass = '') {
     const classes = analysis?.classes || [];
-    const selected = defaultClass && classes.includes(defaultClass) ? defaultClass : (classes[0] || '');
+    const selected = defaultClass && classes.includes(defaultClass) ? defaultClass : classes[0] || '';
     return `<form id="student-cards-form" class="s3-form">
       <div class="drawer-intro">
         <p>面向<strong>家长会与学生个人复盘</strong>设计的零隐私泄露诊断卡：每张卡片仅包含该生本人成绩、学科均衡雷达图、年级百分位（PR）及个性化提分建议，<strong>绝不出现其他任何同学信息</strong>。</p>

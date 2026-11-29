@@ -58,9 +58,7 @@
     if (published) cls.push('is-locked');
     else cls.push('is-editable');
 
-    let tip = published
-      ? '本场已发布，如需更正请先在「更正记录」中解锁'
-      : '点击修改该科成绩（可改分数或设为缺考）';
+    let tip = published ? '本场已发布，如需更正请先在「更正记录」中解锁' : '点击修改该科成绩（可改分数或设为缺考）';
     if (staged) {
       tip = `已暂存修改：${fmtVal(stu.scores?.[subject])} → ${fmtVal(staged.value)}（点击可再调整）`;
     } else if (activeEdit) {
@@ -94,8 +92,10 @@
     if (d['grades.总分']) parts.push(`总分等级 ${d['grades.总分'][0] || '—'} → <b>${d['grades.总分'][1] || '—'}</b>`);
     if (d['levels.总分']) parts.push(`总分六级 ${d['levels.总分'][0] || '—'} → <b>${d['levels.总分'][1] || '—'}</b>`);
     Object.entries(d).forEach(([k, [o, nv]]) => {
-      if (k.startsWith('grades.') && k !== 'grades.总分') parts.push(`${k.slice(7)}等级 ${o || '—'} → <b>${nv || '—'}</b>`);
-      if (k.startsWith('levels.') && k !== 'levels.总分') parts.push(`${k.slice(7)}六级 ${o || '—'} → <b>${nv || '—'}</b>`);
+      if (k.startsWith('grades.') && k !== 'grades.总分')
+        parts.push(`${k.slice(7)}等级 ${o || '—'} → <b>${nv || '—'}</b>`);
+      if (k.startsWith('levels.') && k !== 'levels.总分')
+        parts.push(`${k.slice(7)}六级 ${o || '—'} → <b>${nv || '—'}</b>`);
     });
     return { scoreLines, parts };
   }
@@ -106,10 +106,14 @@
     const students = preview.students || [];
     const editedStudents = students.filter(s => s.edited);
     const otherStudents = students.filter(s => !s.edited);
-    const gradeMovedOthers = otherStudents.filter(s => Object.keys(s.diff || {}).some(k => k.startsWith('grades.') || k.startsWith('levels.')));
+    const gradeMovedOthers = otherStudents.filter(s =>
+      Object.keys(s.diff || {}).some(k => k.startsWith('grades.') || k.startsWith('levels.'))
+    );
     const rankOnlyOthers = otherStudents.filter(s => !gradeMovedOthers.includes(s));
 
-    const cutoffChangedEntries = Object.entries(preview.cutoffs || {}).filter(([, pair]) => pair && pair[0] !== pair[1]);
+    const cutoffChangedEntries = Object.entries(preview.cutoffs || {}).filter(
+      ([, pair]) => pair && pair[0] !== pair[1]
+    );
     const cutoffAlertHTML = cutoffChangedEntries.length
       ? `<div class="preview-cutoff-alert">
           <strong>有效分线发生变化（共 ${cutoffChangedEntries.length} 项）</strong>
@@ -118,34 +122,56 @@
       : `<p class="small-text" style="margin:8px 0">有效分分界线：<strong>不变</strong>（总分线 ${fmtVal(preview.cutoffs?.['总分']?.[0])}）</p>`;
 
     const editedHTML = editedStudents.length
-      ? editedStudents.map(s => {
-          const { scoreLines, parts } = formatStudentDiffLines(s);
-          return `<div class="preview-stu-card">
+      ? editedStudents
+          .map(s => {
+            const { scoreLines, parts } = formatStudentDiffLines(s);
+            return `<div class="preview-stu-card">
             <div class="preview-stu-head"><strong>${e(s.name)}（${e(s.class)}班）</strong><span>${scoreLines.join('；') || '分值未变化'}</span></div>
             <p>${parts.join('，') || '总分、名次与等级均无变化'}</p>
           </div>`;
-        }).join('')
+          })
+          .join('')
       : '<p class="muted">没有产生分值变化的学生记录。</p>';
 
     const gradeMovedHTML = gradeMovedOthers.length
-      ? `<div class="preview-other-block"><strong>等级发生变化的同学（${gradeMovedOthers.length} 人）</strong><ul>${gradeMovedOthers.slice(0, 20).map(s => {
-          const { parts } = formatStudentDiffLines(s);
-          return `<li><b>${e(s.name)}（${e(s.class)}班）</b>：${parts.join('，')}</li>`;
-        }).join('')}</ul></div>`
+      ? `<div class="preview-other-block"><strong>等级发生变化的同学（${gradeMovedOthers.length} 人）</strong><ul>${gradeMovedOthers
+          .slice(0, 20)
+          .map(s => {
+            const { parts } = formatStudentDiffLines(s);
+            return `<li><b>${e(s.name)}（${e(s.class)}班）</b>：${parts.join('，')}</li>`;
+          })
+          .join('')}</ul></div>`
       : '';
 
     const rankOnlyHTML = rankOnlyOthers.length
-      ? `<details class="preview-rank-fold"><summary>另有 <strong>${rankOnlyOthers.length}</strong> 名同学仅名次顺移（点击展开查看）</summary><ul>${rankOnlyOthers.slice(0, 60).map(s => `<li>${e(s.name)}（${e(s.class)}班）：年级名次 ${s.diff?.rank?.[0] ?? '—'} → ${s.diff?.rank?.[1] ?? '—'}</li>`).join('')}${rankOnlyOthers.length > 60 ? `<li class="muted">…其余 ${rankOnlyOthers.length - 60} 人略</li>` : ''}</ul></details>`
+      ? `<details class="preview-rank-fold"><summary>另有 <strong>${rankOnlyOthers.length}</strong> 名同学仅名次顺移（点击展开查看）</summary><ul>${rankOnlyOthers
+          .slice(0, 60)
+          .map(
+            s =>
+              `<li>${e(s.name)}（${e(s.class)}班）：年级名次 ${s.diff?.rank?.[0] ?? '—'} → ${s.diff?.rank?.[1] ?? '—'}</li>`
+          )
+          .join(
+            ''
+          )}${rankOnlyOthers.length > 60 ? `<li class="muted">…其余 ${rankOnlyOthers.length - 60} 人略</li>` : ''}</ul></details>`
       : '';
 
     const classesHTML = (preview.classes || []).length
-      ? `<div class="preview-classes-box"><strong>班级统计变化</strong><ul>${preview.classes.map(c => {
-          const items = Object.entries(c.diff || {}).map(([k, [o, nv]]) => {
-            const label = k === 'elite_count' ? '总分达标人数' : k === 'participants' ? '有效人数' : k === 'mean' ? '总分均分' : k.replace('.achievers', '达标').replace('.concentrated', '集中');
-            return `${label} ${fmtVal(o)} → <b>${fmtVal(nv)}</b>`;
-          });
-          return `<li><b>${e(c.class)}班</b>：${items.join('，')}</li>`;
-        }).join('')}</ul></div>`
+      ? `<div class="preview-classes-box"><strong>班级统计变化</strong><ul>${preview.classes
+          .map(c => {
+            const items = Object.entries(c.diff || {}).map(([k, [o, nv]]) => {
+              const label =
+                k === 'elite_count'
+                  ? '总分达标人数'
+                  : k === 'participants'
+                    ? '有效人数'
+                    : k === 'mean'
+                      ? '总分均分'
+                      : k.replace('.achievers', '达标').replace('.concentrated', '集中');
+              return `${label} ${fmtVal(o)} → <b>${fmtVal(nv)}</b>`;
+            });
+            return `<li><b>${e(c.class)}班</b>：${items.join('，')}</li>`;
+          })
+          .join('')}</ul></div>`
       : '';
 
     const warningsHTML = (preview.warnings || []).length
@@ -197,7 +223,7 @@
         </label>
         <div id="score-edit-error" class="error" hidden></div>
         <div class="form-actions">
-          <button id="score-edit-confirm-btn" type="submit" class="btn primary"${(!defaultReason.trim() || !hasChanges) ? ' disabled' : ''}>确认修改并重新计算</button>
+          <button id="score-edit-confirm-btn" type="submit" class="btn primary"${!defaultReason.trim() || !hasChanges ? ' disabled' : ''}>确认修改并重新计算</button>
           <button type="button" class="btn secondary" data-action="close-drawer">取消</button>
         </div>
       </form>
@@ -223,18 +249,20 @@
     const rowsHTML = edits.length
       ? `<div class="table-wrap"><table>
           <thead><tr><th>时间</th><th>学生</th><th>科目</th><th>变更</th><th>原因</th><th>状态 / 操作</th></tr></thead>
-          <tbody>${edits.map(item => {
-            const isUnlock = item.subject === '__unlock__';
-            const isRevoked = Boolean(item.revoked_at);
-            return `<tr class="${isRevoked ? 'is-revoked-row' : ''}">
+          <tbody>${edits
+            .map(item => {
+              const isUnlock = item.subject === '__unlock__';
+              const isRevoked = Boolean(item.revoked_at);
+              return `<tr class="${isRevoked ? 'is-revoked-row' : ''}">
               <td class="small-text">${e(fmtTime(item.created_at))}</td>
               <td>${isUnlock ? '<span class="badge warning">整场解锁</span>' : `<strong>${e(item.name)}</strong> <small class="muted">${e(item.class)}班</small>`}</td>
               <td>${isUnlock ? '—' : e(item.subject)}</td>
               <td class="number">${isUnlock ? '已解除发布锁' : `${e(fmtVal(item.old_value))} → <b>${e(fmtVal(item.new_value))}</b>`}</td>
               <td class="small-text">${e(item.reason)}</td>
-              <td>${isUnlock ? '<span class="muted">审计记录</span>' : isRevoked ? `<span class="muted">已撤销<br><small>${e(fmtTime(item.revoked_at))}</small></span>` : (published ? '<span class="muted">已锁定</span>' : `<button type="button" class="text-button danger" data-action="score-edit-revoke-preview" data-edit-id="${e(item.id)}">撤销</button>`)}</td>
+              <td>${isUnlock ? '<span class="muted">审计记录</span>' : isRevoked ? `<span class="muted">已撤销<br><small>${e(fmtTime(item.revoked_at))}</small></span>` : published ? '<span class="muted">已锁定</span>' : `<button type="button" class="text-button danger" data-action="score-edit-revoke-preview" data-edit-id="${e(item.id)}">撤销</button>`}</td>
             </tr>`;
-          }).join('')}</tbody>
+            })
+            .join('')}</tbody>
         </table></div>`
       : '<p class="muted" style="padding:14px 0">本场考试暂无成绩更正记录。在「班级与学科 → 学生明细」或学生详情抽屉中点击任意分数格即可修改，也可点击上方「导入更正表」批量更正。</p>';
 
