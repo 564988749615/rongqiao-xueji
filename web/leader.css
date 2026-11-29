@@ -1716,3 +1716,15 @@ body.presenting main { font-size: calc(100% * var(--present-zoom, 1)); }
   body { background: var(--surface); }
   .report-table { max-height: none; }
 }
+
+/* Rarely used tools (S3 sync, research notes) folded under data management. */
+.more-tools > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  cursor: pointer;
+}
+.more-tools-body {
+  margin-top: 12px;
+}
+

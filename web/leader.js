@@ -15,7 +15,8 @@
       '面向班情会的一页纸诊断、谈话要点、包干名单与领导/教师分版套打。',
     ],
     ['trends', '历次趋势', 'calendar', '历次考试与综合表现', '在同一年级内查看变化，并保留每次考试的统计口径。'],
-    ['notes', '教研记录', 'book', '教研与跟进记录', '把数据发现、核实结果和后续安排放在一起。'],
+    // Not in the menu (no real use yet): reached from 数据管理 → 更多工具.
+    ['notes', '教研记录', 'book', '教研与跟进记录', '把数据发现、核实结果和后续安排放在一起。', 'hidden'],
     ['reports', '报表中心', 'file', '分析报表中心', '复制、下载和打印同一计算批次的分析结果。'],
     ['data', '数据管理', 'database', '考试与数据管理', '导入真实成绩、确认口径，保存为可持续使用的考试档案。'],
   ];
@@ -249,7 +250,7 @@
     $('page-subtitle').textContent = current[4];
     $('page-subtitle').hidden = showExamBar;
     const coreNav = nav.slice(0, 4),
-      mgmtNav = nav.slice(4);
+      mgmtNav = nav.slice(4).filter(x => x[5] !== 'hidden');
     const navBtn = x =>
       `<button class="nav-button${x[0] === S.view ? ' active' : ''}" data-action="navigate" data-view="${x[0]}" ${x[0] === S.view ? 'aria-current="page"' : ''}>${Z.icons(x[2])}<span>${x[1]}</span></button>`;
     $('navigation').innerHTML =
@@ -1322,7 +1323,7 @@
                 ''
               )}</tbody></table></div><div class="form-actions">${btn('保存考试并查看分析', 'save-import', '', 'primary')}${btn('放弃本次待存数据', 'discard-import')}<span class="small-text">保存使用上方填写的届别、学期、考试名称和日期。</span></div></div>`
           : ''
-      }</section><div class="two-col"><section class="panel"><div class="section-title"><div><h2>本地备份与恢复</h2><p>包含考试、统计规则、教师与教研记录</p></div></div><div class="storage-actions"><a class="btn primary" href="/api/backup" download>下载完整备份</a><button class="btn secondary" data-action="choose-backup">从备份恢复</button><input id="backup-file" type="file" accept=".json" hidden></div><p class="inline-help">恢复支持按时间戳智能增量合并，不清空本机独有考试。备份文件不包含 S3 密钥。</p><div id="backup-result" role="status"></div></section>${window.LeaderS3.renderS3CardHTML(S.s3)}</div><section class="panel"><div class="section-title"><div><h2>已归档考试</h2><p>不参与总览和趋势，恢复后重新纳入；确认无需保留可彻底删除。</p></div><small>${S.archives.length}场</small></div>${S.archives.length ? S.archives.map(x => `<div class="grade-row" style="grid-template-columns:1fr auto"><div><h3>${e(x.name)}</h3><p>${e(x.grade)}${x.term ? ` · ${e(x.term)}` : ''} · ${e(x.date)}</p></div><div class="archive-actions">${btn('恢复', 'restore-exam', `data-id="${e(x.id)}"`, 'small')}${btn(S.confirmDeleteExam === x.id ? '确认删除' : '彻底删除', 'delete-exam', `data-id="${e(x.id)}"`, 'small danger')}</div></div>`).join('') : '<p class="muted">当前没有已归档考试。</p>'}</section>`
+      }</section><div class="two-col"><section class="panel"><div class="section-title"><div><h2>本地备份与恢复</h2><p>包含考试、统计规则、教师与教研记录</p></div></div><div class="storage-actions"><a class="btn primary" href="/api/backup" download>下载完整备份</a><button class="btn secondary" data-action="choose-backup">从备份恢复</button><input id="backup-file" type="file" accept=".json" hidden></div><p class="inline-help">恢复支持按时间戳智能增量合并，不清空本机独有考试。备份文件不包含 S3 密钥。</p><div id="backup-result" role="status"></div></section></div><details class="panel more-tools"><summary><strong>更多工具</strong><span class="small-text">云端同步（S3）、教研记录——不常用，按需展开</span></summary><div class="more-tools-body"><p><button type="button" class="btn secondary small" data-action="navigate" data-view="notes">打开教研记录</button></p>${window.LeaderS3.renderS3CardHTML(S.s3)}</div></details><section class="panel"><div class="section-title"><div><h2>已归档考试</h2><p>不参与总览和趋势，恢复后重新纳入；确认无需保留可彻底删除。</p></div><small>${S.archives.length}场</small></div>${S.archives.length ? S.archives.map(x => `<div class="grade-row" style="grid-template-columns:1fr auto"><div><h3>${e(x.name)}</h3><p>${e(x.grade)}${x.term ? ` · ${e(x.term)}` : ''} · ${e(x.date)}</p></div><div class="archive-actions">${btn('恢复', 'restore-exam', `data-id="${e(x.id)}"`, 'small')}${btn(S.confirmDeleteExam === x.id ? '确认删除' : '彻底删除', 'delete-exam', `data-id="${e(x.id)}"`, 'small danger')}</div></div>`).join('') : '<p class="muted">当前没有已归档考试。</p>'}</section>`
     );
   }
   function importMapping(pending) {

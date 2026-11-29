@@ -75,7 +75,9 @@ const record = name => {
     assert.match(await page.locator('#drawer-title').innerText(), /达标名单/);
     await page.locator('[data-action="close-drawer"]').click();
     record('班级下钻到达标学生名单');
-    await page.locator('[data-view="notes"]').first().click();
+    await page.locator('.nav-button[data-view="data"]').click();
+    await page.locator('.more-tools > summary').click();
+    await page.locator('.more-tools [data-view="notes"]').click();
     await page.locator('#note-text').fill('隔离验收：核实缺考后开展学科教研。');
     await page.locator('#note-form [type="submit"]').click();
     await page.getByText('隔离验收：核实缺考后开展学科教研。', { exact: true }).waitFor();

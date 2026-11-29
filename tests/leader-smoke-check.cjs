@@ -74,8 +74,10 @@ const exam2 = [
     assert.equal(ids.length, 2);
 
     await page.goto(`${base}/leader.html?exam=${encodeURIComponent(ids[1])}`);
-    const views = ['overview', 'compare', 'brief', 'trends', 'notes', 'reports', 'data'];
+    // 教研记录 is not in the menu: it opens from 数据管理 → 更多工具 (after 'data').
+    const views = ['overview', 'compare', 'brief', 'trends', 'reports', 'data', 'notes'];
     for (const view of views) {
+      if (view === 'notes') await page.locator('.more-tools > summary').click();
       await page.locator(`[data-view="${view}"]`).first().click();
       await page.waitForTimeout(400);
       const text = (await page.locator('#view-content').innerText()).trim();
