@@ -362,6 +362,17 @@ class PMUpgradesTest(unittest.TestCase):
         self.assertEqual(zf['total'], 255)
         self.assertEqual(zf['rank'], 6)
         self.assertEqual(zf['rank_gain'], -4)  # dropped from #2 to #6
+        # M11 领导一页纸依赖：上次档位与拖分学科
+        self.assertIn(zf['prev_tier'], ('high', 'main'))
+        self.assertEqual(zf['tier'], 'below')
+        self.assertTrue(1 <= len(zf['drop_subs']) <= 2)
+        self.assertTrue(all(d['delta'] > 0 for d in zf['drop_subs']))
+        self.assertTrue(all(r['prev_tier'] in ('high', 'main', 'below', None) for r in comp['rows']))
+        tiers = brief_default['level_profile']['tiers']
+        self.assertIn(zf['level'], tiers)
+        self.assertIn(zf['prev_level'], tiers)
+        for syn in brief_default['level_profile']['subject_synergy']:
+            self.assertEqual(set(syn['prev_counts']), set(tiers))
         self.assertTrue(len(zf['weak']) >= 1)
         self.assertIsNotNone(zf['weak'][0]['score'])
         self.assertIsNotNone(zf['weak'][0]['rank'])

@@ -25,15 +25,32 @@
     { id: 'M8', name: '班情会手写纪要与签字栏', desc: '核心定性、整改抓手、包干责任人、下次复盘节点及领导/班主任签字' },
     { id: 'M9', name: '等级分布与学科协同表', desc: 'A1/A2/B1/B2/C1/C2 分布与跃迁、各科 A档率/待转化率、认领名单' },
     { id: 'M10', name: '学生学情与帮扶清单（教师版）', desc: 'A4 竖版精简 1 页排全班：状态信号、升档临门一脚、拖档薄弱科与优势鼓励科（按姓氏排序）' },
+    { id: 'M11', name: '优生下滑与学科升降（领导一页纸）', desc: '每班 1 页大字号：总体升降结论、总分 A1/A2/B1…等级人数增减、各科 A 档人数升降、下滑优生名单' },
   ];
 
   const PRESETS = {
+    onepage: {
+      id: 'onepage',
+      name: '领导一页纸：较上次优生与学科升降',
+      desc: '每班 1 页 · 一句话结论 + A1/A2 等级人数升降 + 哪些学科、哪些优生下滑（M11），建议选全年级批量套打',
+      enabled: ['M11'],
+      order: ['M11', 'M1', 'M2', 'M3', 'M4', 'M5', 'M8', 'M9', 'M10', 'M6', 'M7'],
+      m4Filter: 'top_main',
+      m4Sort: 'rank',
+      m4PageBreak: true,
+      m6Variant: 'leader',
+      m7Ratio: 'main',
+      m10Filter: 'all',
+      m10Sort: 'surname',
+      m10PageBreak: true,
+      m10IncludeGroups: false,
+    },
     leader: {
       id: 'leader',
       name: '领导精简汇报册',
       desc: '适合行政会与约谈 · 按名次排序（M1+M2+M3+M5+M8）',
       enabled: ['M1', 'M2', 'M3', 'M5', 'M8'],
-      order: ['M1', 'M2', 'M3', 'M5', 'M8', 'M4', 'M9', 'M10', 'M6', 'M7'],
+      order: ['M1', 'M2', 'M3', 'M5', 'M8', 'M4', 'M9', 'M10', 'M6', 'M7', 'M11'],
       m4Filter: 'top_main',
       m4Sort: 'rank',
       m4PageBreak: true,
@@ -49,7 +66,7 @@
       name: '班情分析完整作战册（领导版）',
       desc: '班情会全套材料 · 仅展示前 20%/40% 大字号对比（含 M4）',
       enabled: ['M1', 'M2', 'M3', 'M4', 'M5', 'M8'],
-      order: ['M1', 'M2', 'M3', 'M4', 'M5', 'M8', 'M9', 'M10', 'M6', 'M7'],
+      order: ['M1', 'M2', 'M3', 'M4', 'M5', 'M8', 'M9', 'M10', 'M6', 'M7', 'M11'],
       m4Filter: 'top_main',
       m4Sort: 'rank',
       m4PageBreak: true,
@@ -65,7 +82,7 @@
       name: '班主任 / 科任复盘册（教师版）',
       desc: '学生按姓氏拼音排序 · 含较上次对比、薄弱科与单科名次段',
       enabled: ['M1', 'M2', 'M4', 'M6', 'M7'],
-      order: ['M1', 'M2', 'M4', 'M6', 'M7', 'M3', 'M5', 'M9', 'M10', 'M8'],
+      order: ['M1', 'M2', 'M4', 'M6', 'M7', 'M3', 'M5', 'M9', 'M10', 'M8', 'M11'],
       m4Filter: 'all',
       m4Sort: 'surname',
       m4PageBreak: true,
@@ -81,7 +98,7 @@
       name: '教师学情帮扶册（仅等级）',
       desc: '仅呈现等级与教学抓手 · 按姓氏拼音排序：等级分布 + 学生帮扶清单 + 分层分组',
       enabled: ['M9', 'M10', 'M8'],
-      order: ['M9', 'M10', 'M8', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7'],
+      order: ['M9', 'M10', 'M8', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M11'],
       m4Filter: 'all',
       m4Sort: 'surname',
       m4PageBreak: true,
@@ -780,12 +797,162 @@
     </section>`;
   }
 
+  const M11_MAX_STUDENTS = 10;
+
+  // 优生下滑：上次总分在 A 档（A1/A2），本次降档，或名次退步明显（最高档门槛减半）
+  function eliteSlideRows(rows, tiers, aTiers, threshold) {
+    const idx = t => (tiers.indexOf(t) < 0 ? 99 : tiers.indexOf(t));
+    return (rows || []).filter(r => {
+      if (!aTiers.includes(r.prev_level)) return false;
+      if (idx(r.level) > idx(r.prev_level)) return true;
+      const drop = r.rank_gain == null ? 0 : -r.rank_gain;
+      return drop >= (r.prev_level === tiers[0] ? Math.ceil(threshold / 2) : threshold);
+    }).sort((a, b) =>
+      (idx(b.level) - idx(b.prev_level)) - (idx(a.level) - idx(a.prev_level))
+      || (a.rank_gain ?? 0) - (b.rank_gain ?? 0));
+  }
+
+  function subjectLevelTrendRows(lp) {
+    const aTiers = lp.a_tiers || [];
+    const sumA = cnts => aTiers.reduce((acc, t) => acc + (cnts?.[t] || 0), 0);
+    return (lp.subject_synergy || [])
+      .filter(s => s.prev_counts)
+      .map(s => ({
+        subject: s.subject,
+        teacher: s.teacher || '',
+        byTier: aTiers.map(t => ({ tier: t, prev: s.prev_counts[t] || 0, curr: s.counts?.[t] || 0 })),
+        prevA: sumA(s.prev_counts),
+        currA: sumA(s.counts),
+        delta: sumA(s.counts) - sumA(s.prev_counts),
+        topDelta: (s.counts?.[aTiers[0]] || 0) - (s.prev_counts[aTiers[0]] || 0),
+      }))
+      .sort((a, b) => a.delta - b.delta || a.topDelta - b.topDelta);
+  }
+
+  function modM11HTML(brief, isFirstModule, hasNextModule = false) {
+    const m = brief.meta, comp = brief.student_comparison || {};
+    const lp = brief.level_profile || {};
+    const tiers = lp.tiers || [];
+    const aTiers = lp.a_tiers || [];
+    const cTiers = lp.c_tiers || [];
+    const dist = lp.total_distribution || [];
+    const base = comp.compare_exam;
+    const breakCls = (!isFirstModule ? ' pm-break-before' : '') + (hasNextModule ? ' pm-break-after' : '');
+    if (!base || !dist.length || dist[0].prev_count == null) {
+      return `<section class="pm-mod pm-m11${breakCls}"><div class="pm-empty">本年级仅有 1 场考试或缺少对比基准，暂无法生成较上次对比。</div></section>`;
+    }
+
+    const arrow = d => d == null ? '—' : d === 0 ? '持平' : d > 0 ? `▲${d}` : `▼${Math.abs(d)}`;
+    const tone = (d, invert = false) => d == null || d === 0 ? '' : (d > 0) !== invert ? 'g-up' : 'g-dn';
+    const aLabel = aTiers.join('+') || 'A档';
+    const byLevel = Object.fromEntries(dist.map(d => [d.level, d]));
+    const aCurr = aTiers.reduce((acc, t) => acc + (byLevel[t]?.count || 0), 0);
+    const aPrev = aTiers.reduce((acc, t) => acc + (byLevel[t]?.prev_count || 0), 0);
+    const aDelta = aCurr - aPrev;
+    const topDelta = byLevel[tiers[0]]?.delta_count ?? 0;
+
+    const subs = subjectLevelTrendRows(lp);
+    const downSubs = subs.filter(s => s.delta < 0);
+    const slides = eliteSlideRows(comp.rows, tiers, aTiers, m.shift_threshold || 50);
+    const tIdx = t => (tiers.indexOf(t) < 0 ? 99 : tiers.indexOf(t));
+    const rises = (comp.rows || []).filter(r => r.prev_level && aTiers.includes(r.level) && tIdx(r.level) < tIdx(r.prev_level));
+
+    const score = Math.sign(aDelta) + Math.sign(topDelta);
+    const verdict = score <= -1 ? { cls: 'is-down', text: '总体下滑' } : score >= 1 ? { cls: 'is-up', text: '总体上升' } : { cls: 'is-flat', text: '基本持平' };
+    const verdictBits = [`${aLabel} ${arrow(aDelta)}人`];
+    if (downSubs.length) verdictBits.push(`${downSubs.slice(0, 3).map(s => s.subject).join('、')} A档减少`);
+    if (slides.length) verdictBits.push(`${slides.length} 名优生下滑`);
+
+    // 总分等级人数条：A 档与合计 ▲为好；C 档 ▲为差；B 档中性
+    const tile = (label, curr, prev, delta, cls, invert) => `<div class="m11-lv ${cls}">
+      <small>${e(label)}</small>
+      <strong>${n(curr, 0)}</strong>
+      <span>上次 ${n(prev, 0)}</span>
+      <em class="${cls.includes('is-b') ? 'm11-muted' : tone(delta, invert)}">${arrow(delta)}</em>
+    </div>`;
+    const tiles = [];
+    dist.forEach(d => {
+      const isA = aTiers.includes(d.level), isC = cTiers.includes(d.level);
+      tiles.push(tile(d.level, d.count, d.prev_count, d.delta_count, isA ? 'is-a' : isC ? 'is-c' : 'is-b', isC));
+      if (d.level === aTiers[aTiers.length - 1]) tiles.push(tile(`${aLabel} 合计`, aCurr, aPrev, aDelta, 'is-sum', false));
+    });
+
+    const maxAbs = Math.max(1, ...subs.map(s => Math.abs(s.delta)));
+    const subRows = subs.map(s => {
+      const w = Math.round((Math.abs(s.delta) / maxAbs) * 46);
+      const bar = s.delta === 0 ? '' : s.delta < 0
+        ? `<i class="m11-bar is-dn" style="right:50%;width:${w}%"></i>`
+        : `<i class="m11-bar is-up" style="left:50%;width:${w}%"></i>`;
+      return `<tr class="${s.delta < 0 ? 'row-alert' : ''}">
+        <td><b>${e(s.subject)}</b>${s.teacher ? `<small> ${e(s.teacher)}</small>` : ''}</td>
+        ${s.byTier.map(t => `<td class="num">${n(t.prev, 0)} → <b>${n(t.curr, 0)}</b> <small class="${tone(t.curr - t.prev)}">${t.curr === t.prev ? '' : arrow(t.curr - t.prev)}</small></td>`).join('')}
+        <td class="num ${tone(s.delta)}"><b>${arrow(s.delta)}</b></td>
+        <td class="m11-bar-cell"><span class="m11-axis"></span>${bar}</td>
+      </tr>`;
+    }).join('');
+
+    const shown = slides.slice(0, M11_MAX_STUDENTS);
+    const slideRows = shown.map(r => {
+      const levelDown = tIdx(r.level) > tIdx(r.prev_level);
+      const dragSubs = (r.drop_subs || []).map(d => d.subject).join('、') || '—';
+      return `<tr>
+        <td><b>${e(r.name)}</b></td>
+        <td class="c">${levelDown ? `<span class="m11-tier-down">${e(r.prev_level)} → ${e(r.level || '—')}</span>` : `<span class="m11-muted">${e(r.level || '—')} 未降档</span>`}</td>
+        <td class="num">${n(r.prev_rank, 0)} → <b>${n(r.rank, 0)}</b> <small class="g-dn">${arrow(r.rank_gain)}</small></td>
+        <td>${e(dragSubs)}</td>
+      </tr>`;
+    }).join('');
+    const moreNote = slides.length > shown.length ? `<p class="m11-note">另有 ${slides.length - shown.length} 人未列出，详见 M4 明细表。</p>` : '';
+
+    // 优生短板：本次总分 A 档学生的第一薄弱学科分布
+    const weakCounter = {};
+    (comp.rows || []).filter(r => aTiers.includes(r.level)).forEach(r => {
+      const w = r.weak?.[0]?.subject;
+      if (w) weakCounter[w] = (weakCounter[w] || 0) + 1;
+    });
+    const weakTop = Object.entries(weakCounter).sort((a, b) => b[1] - a[1]).slice(0, 3);
+
+    return `<section class="pm-mod pm-m11${breakCls}">
+      <div class="m11-verdict ${verdict.cls}">
+        <strong>${verdict.text}</strong>
+        <span>较 ${e(base.name)}：${e(verdictBits.join('；'))}</span>
+      </div>
+
+      <div class="m11-block">
+        <div class="m11-title">一、总分等级人数变化<small>${e(aLabel)} 增加为好，${e(cTiers.join('/') || 'C档')} 增加需警惕</small></div>
+        <div class="m11-lv-row" style="grid-template-columns:repeat(${tiles.length},1fr)">${tiles.join('')}</div>
+      </div>
+
+      <div class="m11-block">
+        <div class="m11-title">二、各学科 ${e(aLabel)} 人数升降<small>A档减少的学科排在最前</small></div>
+        <table class="pm-table m11-table">
+          <thead><tr><th>学科</th>${aTiers.map(t => `<th class="num">${e(t)} 上次 → 本次</th>`).join('')}<th class="num">${e(aLabel)}</th><th style="width:22%"></th></tr></thead>
+          <tbody>${subRows}</tbody>
+        </table>
+      </div>
+
+      <div class="m11-block">
+        <div class="m11-title">三、下滑优生（${slides.length} 人）<small>上次总分 ${e(aLabel)}，本次降档或名次明显后退</small></div>
+        ${slides.length ? `<table class="pm-table m11-table">
+          <thead><tr><th style="width:18%">姓名</th><th class="c" style="width:20%">总分等级</th><th class="num" style="width:30%">年级名次</th><th>主要拖分学科</th></tr></thead>
+          <tbody>${slideRows}</tbody>
+        </table>${moreNote}` : '<div class="m11-ok">本次无下滑优生</div>'}
+      </div>
+
+      <div class="m11-foot">
+        <div><b>优生短板学科：</b>${weakTop.length ? weakTop.map(([s, c]) => `${e(s)} ${c}人`).join(' · ') : '—'}</div>
+        ${rises.length ? `<div><b>升入${e(aLabel)}：</b>${rises.slice(0, 8).map(r => `${e(r.name)}<small>(${e(r.prev_level)}→${e(r.level)})</small>`).join('、')}${rises.length > 8 ? ` 等 ${rises.length} 人` : ''}</div>` : ''}
+      </div>
+    </section>`;
+  }
+
   function renderClassPacket(brief, cfg) {
     const m = brief.meta;
     const enabledSet = new Set(cfg.enabled || []);
     const activeIds = (cfg.order || MODULES.map(x => x.id)).filter(id => enabledSet.has(id));
     const base = brief.student_comparison?.compare_exam;
     const isPureDesensitized = activeIds.length > 0 && activeIds.every(id => ['M9', 'M10', 'M8'].includes(id));
+    const isOnePage = activeIds.length === 1 && activeIds[0] === 'M11';
     const modHTML = activeIds.map((id, idx) => {
       if (id === 'M1') return modM1HTML(brief);
       if (id === 'M2') return modM2HTML(brief);
@@ -795,6 +962,7 @@
       if (id === 'M6') return modM6HTML(brief, cfg);
       if (id === 'M7') return modM7HTML(brief, cfg);
       if (id === 'M8') return modM8HTML();
+      if (id === 'M11') return modM11HTML(brief, idx === 0, idx < activeIds.length - 1);
       if (id === 'M9' && window.LeaderLevels) return window.LeaderLevels.modM9HTML(brief);
       if (id === 'M10' && window.LeaderLevels) return window.LeaderLevels.modM10HTML(brief, cfg, idx === 0);
       return '';
@@ -804,7 +972,7 @@
       <header class="pm-masthead">
         <div>
           <div class="pm-brand"><i></i>${isPureDesensitized ? '融侨学迹 · 教师学情分析册' : '融侨学迹 · 班情分析定制打印册'}</div>
-          <h1>${e(m.grade)} · ${e(m.class)}班 ${isPureDesensitized ? '班情与教学帮扶报告' : '班情分析报告'}</h1>
+          <h1>${e(m.grade)} · ${e(m.class)}班 ${isOnePage ? '较上次优生与学科升降' : isPureDesensitized ? '班情与教学帮扶报告' : '班情分析报告'}</h1>
         </div>
         <div class="pm-meta-right">
           <strong>${e(m.exam_name)}（${e(m.exam_date)}）</strong>
@@ -935,6 +1103,39 @@
   .pm-table tr.row-alert td:first-child { border-left: 2.5px solid #222; }
   .pm-badge.alert { border: 1px solid #992e2e; font-weight: 700; }
   .pm-badge.warn { border: 1px dashed #8a5612; font-weight: 650; }
+  .pm-m11 { font-size: 13px; line-height: 1.45; }
+  .m11-verdict { display: flex; align-items: center; gap: 14px; border-radius: 8px; padding: 10px 16px; margin-bottom: 12px; border: 1.5px solid; }
+  .m11-verdict strong { font-size: 22px; letter-spacing: 0.06em; white-space: nowrap; }
+  .m11-verdict span { font-size: 14px; }
+  .m11-verdict.is-down { background: #fdf0f0; border-color: #d98b8b; color: #9b2424; }
+  .m11-verdict.is-up { background: #edf7f1; border-color: #8cc4a7; color: #1d6345; }
+  .m11-verdict.is-flat { background: #f4f1fa; border-color: #c2b3e2; color: #45306f; }
+  .m11-lv-row { display: grid; gap: 6px; }
+  .m11-lv { border: 1px solid #dbd3ea; border-radius: 7px; padding: 6px 8px; background: #faf8fd; text-align: center; }
+  .m11-lv small { display: block; font-size: 13px; font-weight: 700; color: #45306f; }
+  .m11-lv strong { display: block; font-size: 24px; line-height: 1.15; color: #1e182b; font-variant-numeric: tabular-nums; }
+  .m11-lv span { display: block; font-size: 11px; color: #6d6380; }
+  .m11-lv em { display: block; font-style: normal; font-size: 15px; font-weight: 700; }
+  .m11-lv.is-a { background: #eef7f2; border-color: #a9d3bd; }
+  .m11-lv.is-sum { background: #e3f1ea; border: 2px solid #4f9f7b; }
+  .m11-lv.is-c { background: #fdf4f4; border-color: #e3bcbc; }
+  .m11-block { margin-bottom: 14px; break-inside: avoid; page-break-inside: avoid; }
+  .m11-title { font-size: 15px; font-weight: 700; color: #36255c; border-left: 4px solid #6f4eb8; padding-left: 8px; margin-bottom: 6px; }
+  .m11-title small { font-size: 11px; font-weight: 400; color: #6d6380; margin-left: 10px; }
+  .m11-table { font-size: 13.5px; }
+  .m11-table th, .m11-table td { padding: 4.5px 8px; }
+  .m11-table small { font-size: 11px; }
+  .m11-table tr.row-alert td { background: #fff6f6; }
+  .m11-bar-cell { position: relative; min-width: 120px; }
+  .m11-axis { position: absolute; left: 50%; top: 4px; bottom: 4px; border-left: 1px solid #b9b0c9; }
+  .m11-bar { position: absolute; top: 30%; height: 40%; border-radius: 2px; }
+  .m11-bar.is-dn { background: #d26060; }
+  .m11-bar.is-up { background: #4f9f7b; }
+  .m11-tier-down { color: #9b2424; font-weight: 700; }
+  .m11-muted { color: #8a809c; }
+  .m11-note { margin: 4px 0 0; font-size: 11px; color: #6d6380; }
+  .m11-ok { padding: 14px; text-align: center; font-size: 15px; color: #1d6345; border: 1px dashed #8cc4a7; border-radius: 6px; background: #f4faf6; }
+  .m11-foot { border-top: 1px dashed #c8bedc; padding-top: 8px; font-size: 13.5px; display: grid; gap: 4px; }
   .print-bar-actions { display: flex; align-items: center; gap: 14px; }
   .bw-toggle { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #e5dff2; cursor: pointer; user-select: none; }
   body.bw-preview .print-canvas { filter: grayscale(100%) contrast(1.08); }
