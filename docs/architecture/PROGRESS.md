@@ -70,6 +70,19 @@ tests/check.sh --ui            # 另加 5 套浏览器验收（需本机 Chrome 
 
 结论：可安全实施的高价值治理已收敛；剩余事项均为下方“待确认”的产品/设计决策。
 
+## 验收标准对照
+
+| 验收标准 | 证据 |
+|---|---|
+| 每种核心业务概念拥有明确的权威实现 | ARCHITECTURE.md“权威来源”表；`NumericPrimitiveRules`、`VocabularyRules`、`ExcelStyleRules`、`FileReadingRules` |
+| 每个核心模块拥有清晰职责和公开接口 | ARCHITECTURE.md 模块图（Python 与浏览器两侧）与“新增功能放在哪里”表 |
+| 同一语义不存在未经说明的多套实现 | 已知双实现均登记并以契约钉住：学期推断、版本标签（ADR-005）；成长卡版式（P-3）、满分双持久化（P-5）登记为待确认 |
+| 核心模块间不存在未经批准的循环依赖 | `LayeringRules.test_dependency_table_is_acyclic`；`BrowserLayeringRules` |
+| 业务逻辑与 UI、存储、框架、外部服务解耦 | SQL 只在 store；领域模块不导入 server/store（依赖表）；S3 只经 s3_store；渲染器不推导业务规则（`SubjectStrengthTests`） |
+| 新增功能可在明确模块边界内完成 | ARCHITECTURE.md“新增功能放在哪里”；新模块未登记依赖表即测试失败 |
+| 关键架构规范具备自动化防回归 | `tests/test_architecture.py` 共 12 组规则；`tests/check.sh` 汇总，含 ruff / prettier / 契约 / API 回放 / 浏览器验收 |
+| 现有功能、数据兼容性与对外契约保留 | API 回放逐字一致（44.6 万行归一化响应）；备份 v1/v2 兼容；旧代号契约保留（ADR-014）；5 套浏览器验收通过 |
+
 ## 任务池（按价值/风险排序）
 
 - [x] T-1 统一表格读取 `tabular.py`（ADR-001）
