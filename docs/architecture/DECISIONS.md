@@ -224,3 +224,13 @@ API 回放与改前逐字一致。
 **防回归**：`ComplexityRules`（上限只降不升；对原实现报 448）。随后 `engine.analyze` 拆出 `_student_record` / `_quality_warnings`，
 `history.calculate_history` 拆出 `_selected_exams` / `_with_composite` / `_early_warning`（28 组口径组合、10 组历次请求含 397 条预警与错误路径，
 输出均与原实现一致），全库最大复杂度 106 → 78，上限降至 80。
+
+## ADR-020 浏览器端动作分发表（已采纳）
+
+**背景**：`leader.js` 的 `action(name, target)` 是 138 个 `case` 的单个 `switch`（679 行，复杂度 282，第二高的前端函数为 61）。
+新增一个页面动作必须插进这个巨型分支，多个 Agent 并行改动必然冲突。
+
+**决策**：`ACTIONS` 表（`data-action` 名 → 处理函数），与服务端 `@route` 路由表同构；`action()` 只查表，未知名称返回 undefined（与原 `switch` 无匹配时一致）。
+以解析器转换：审计确认无贯穿、无 `break`、无跨 case 声明、无 `default`；137 个处理函数体与原 `case` 体语法树逐一一致，1 个共享标签改为别名。
+
+**防回归**：`eslint.config.cjs` 设前端函数复杂度上限 65（对原实现报 282），`tests/check.sh` 执行；浏览器验收 5 套通过。

@@ -50,6 +50,7 @@ tests/check.sh --ui            # 另加 5 套浏览器验收（需本机 Chrome 
 | E31 | 30 余个模块“常量”为可变 list/set/dict；空预览依赖 deepcopy；别名表导入时二次改写 | 多模块 | ✅ 批次 20 |
 | E32 | leader.html 中 leader-brief.js 早于其依赖加载（隐式依赖惰性查找） | web | ✅ 批次 21 |
 | E33 | build_class_brief 圈复杂度 434；两处小克隆（jscpd） | class_brief.py / web | ✅ 批次 22 |
+| E34 | leader.js `action` 单 switch 138 个分支（复杂度 282） | web/leader.js | ✅ 批次 23 |
 | E14 | 浏览器验收脚本腐化（2/4 在 HEAD 失败；quick 脚本默认端口写死） | tests/*.cjs | ✅ 批次 5 |
 
 ## 治理维度覆盖
@@ -234,3 +235,6 @@ tests/check.sh --ui            # 另加 5 套浏览器验收（需本机 Chrome 
 - `build_class_brief` 按数据流拆为上下文 + 18 个分节函数，复杂度 434 → 模块最大 69；264 份班情逐一一致。
 - 新增 `ComplexityRules`（上限 110）。
 - 同法拆分 `engine.analyze`（106 → 78）与 `history.calculate_history`（94 → 低于 80），复杂度上限降为 80。
+
+### 批次 23 · 前端动作分发表（ADR-020）
+- `switch` → `ACTIONS` 表，语法树逐一比对一致；ESLint 复杂度上限 65 纳入 `check.sh`。

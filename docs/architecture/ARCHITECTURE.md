@@ -45,6 +45,7 @@ HTTP 适配层   server.py        路由表 @route、请求解码 read_upload、
 | 需求类型 | 位置 |
 |---|---|
 | 新 API 端点 | `server.py` 中新增 `@route` 函数，业务逻辑放到对应领域/应用模块 |
+| 新页面按钮动作 | `leader.js` 的 `ACTIONS` 表新增一项（`data-action` 名 → 处理函数） |
 | 新表或新查询 | `store.py`（建表/迁移写在 `init_db`） |
 | 新导入格式 | 读取用 `tabular.read_rows`，解析写在 `workbook.py` 或领域模块 |
 | 新统计指标 | `engine.py`（单场）或 `history.py`（跨场） |

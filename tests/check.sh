@@ -27,6 +27,13 @@ else
   echo 'skipped: npx not installed'
 fi
 
+step 'javascript complexity ceiling (eslint, config in eslint.config.cjs)'
+if command -v npx >/dev/null 2>&1; then
+  npx --yes eslint@9 web/*.js || fail eslint
+else
+  echo 'skipped: npx not installed'
+fi
+
 step 'javascript syntax and shared formatter contract'
 for f in web/*.js tests/*.cjs; do node --check "$f" || fail "syntax $f"; done
 node tests/common-format-check.cjs || fail common-format-check

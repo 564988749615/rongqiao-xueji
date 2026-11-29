@@ -2501,684 +2501,799 @@
       }
     }
   }
-  async function action(name, target) {
-    switch (name) {
-      case 'navigate':
-        return go(target.dataset.view);
-      case 'reload':
-        return loadView();
-      case 'presentation':
-        S.presentation = !S.presentation;
-        persist();
-        header();
-        return;
-      case 'present-zoom': {
-        const d = Number(target.dataset.dir || 0);
-        S.presentZoom = Math.min(130, Math.max(90, (S.presentZoom || 100) + d * 10));
-        persist();
-        header();
-        return;
+  // data-action name -> handler(target). One entry per action; unknown names are ignored.
+  const ACTIONS = {
+    'navigate': async target => {
+      return go(target.dataset.view);
+    },
+    'reload': async target => {
+      return loadView();
+    },
+    'presentation': async target => {
+      S.presentation = !S.presentation;
+      persist();
+      header();
+      return;
+    },
+    'present-zoom': async target => {
+      const d = Number(target.dataset.dir || 0);
+      S.presentZoom = Math.min(130, Math.max(90, (S.presentZoom || 100) + d * 10));
+      persist();
+      header();
+      return;
+    },
+    'history-alert-filter': async target => {
+      S.historyAlertFilter = target.dataset.filter || 'all';
+      return renderTrends();
+    },
+    'copy-history-alerts': async target => {
+      return Z.copyTable(historyAlertsTable());
+    },
+    'csv-history-alerts': async target => {
+      return Z.downloadTable(historyAlertsTable(), `${metadata().grade || '跨考'}_学业预警名单.csv`);
+    },
+    'item-select-subject': async target => {
+      S.itemSubject = target.dataset.subject || '';
+      S.itemClass = '';
+      await loadItemAnalyses(S.itemSubject, '');
+      return renderCompare();
+    },
+    'copy-item-queue': async target => {
+      if (S.itemAnalyses?.analysis && window.LeaderItems)
+        return Z.copyTable(window.LeaderItems.lectureTableObj(S.itemAnalyses.analysis));
+      return;
+    },
+    'csv-item-queue': async target => {
+      if (S.itemAnalyses?.analysis && window.LeaderItems) {
+        const t = window.LeaderItems.lectureTableObj(S.itemAnalyses.analysis);
+        return Z.downloadTable(t, `${t.title}.csv`);
       }
-      case 'history-alert-filter':
-        S.historyAlertFilter = target.dataset.filter || 'all';
-        return renderTrends();
-      case 'copy-history-alerts':
-        return Z.copyTable(historyAlertsTable());
-      case 'csv-history-alerts':
-        return Z.downloadTable(historyAlertsTable(), `${metadata().grade || '跨考'}_学业预警名单.csv`);
-      case 'item-select-subject': {
-        S.itemSubject = target.dataset.subject || '';
-        S.itemClass = '';
-        await loadItemAnalyses(S.itemSubject, '');
-        return renderCompare();
+      return;
+    },
+    'print-item-queue': async target => {
+      if (S.itemAnalyses?.analysis && window.LeaderItems) {
+        const t = window.LeaderItems.lectureTableObj(S.itemAnalyses.analysis);
+        return Z.printTables([t], t.title, subtitle());
       }
-      case 'copy-item-queue':
-        if (S.itemAnalyses?.analysis && window.LeaderItems)
-          return Z.copyTable(window.LeaderItems.lectureTableObj(S.itemAnalyses.analysis));
-        return;
-      case 'csv-item-queue':
-        if (S.itemAnalyses?.analysis && window.LeaderItems) {
-          const t = window.LeaderItems.lectureTableObj(S.itemAnalyses.analysis);
-          return Z.downloadTable(t, `${t.title}.csv`);
-        }
-        return;
-      case 'print-item-queue':
-        if (S.itemAnalyses?.analysis && window.LeaderItems) {
-          const t = window.LeaderItems.lectureTableObj(S.itemAnalyses.analysis);
-          return Z.printTables([t], t.title, subtitle());
-        }
-        return;
-      case 'delete-item-analysis': {
-        const sub = target.dataset.subject || '';
-        if (!sub || !S.examId) return;
-        await Z.api(`/api/exams/${encodeURIComponent(S.examId)}/item-analyses/delete`, { subject: sub });
-        S.itemSubject = '';
-        S.itemClass = '';
-        await loadItemAnalyses('', '');
-        renderCompare();
-        Z.notice(`已移除「${sub}」的小题分分析。`);
-        return;
+      return;
+    },
+    'delete-item-analysis': async target => {
+      const sub = target.dataset.subject || '';
+      if (!sub || !S.examId) return;
+      await Z.api(`/api/exams/${encodeURIComponent(S.examId)}/item-analyses/delete`, { subject: sub });
+      S.itemSubject = '';
+      S.itemClass = '';
+      await loadItemAnalyses('', '');
+      renderCompare();
+      Z.notice(`已移除「${sub}」的小题分分析。`);
+      return;
+    },
+    'open-score-edits': async target => {
+      return openScoreEditsDrawer();
+    },
+    'score-edit-preview': async target => {
+      return openScorePreviewDrawer({ mode: 'save' });
+    },
+    'score-edit-discard': async target => {
+      S.stagedEdits = {};
+      if (S.view === 'compare' && S.compareTab === 'students') renderCompare();
+      Z.notice('已放弃暂存的成绩修改。');
+      return;
+    },
+    'score-reason-chip': async target => {
+      const inp = $('score-edit-reason');
+      if (inp) {
+        inp.value = target.dataset.reason || '';
+        inp.focus();
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
       }
-      case 'open-score-edits':
-        return openScoreEditsDrawer();
-      case 'score-edit-preview':
-        return openScorePreviewDrawer({ mode: 'save' });
-      case 'score-edit-discard':
-        S.stagedEdits = {};
-        if (S.view === 'compare' && S.compareTab === 'students') renderCompare();
-        Z.notice('已放弃暂存的成绩修改。');
-        return;
-      case 'score-reason-chip': {
-        const inp = $('score-edit-reason');
-        if (inp) {
-          inp.value = target.dataset.reason || '';
-          inp.focus();
-          inp.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-        return;
+      return;
+    },
+    'score-edit-revoke-preview': async target => {
+      return openScorePreviewDrawer({ mode: 'revoke', editId: target.dataset.editId });
+    },
+    'score-edit-confirm-revoke': async target => {
+      return confirmRevokeEdit(target.dataset.editId);
+    },
+    'score-edit-choose-import': async target => {
+      $('score-edits-import-file')?.click();
+      return;
+    },
+    'score-exam-publish': async target => {
+      return publishExam();
+    },
+    'score-exam-unlock': async target => {
+      return unlockExam();
+    },
+    'open-import': async target => {
+      return openImportDrawer();
+    },
+    'open-import-term': async target => {
+      return openImportDrawer(target.dataset.grade || '', target.dataset.term || '');
+    },
+    'select-cohort': async target => {
+      S.dataCohort = target.dataset.cohort || '';
+      persist();
+      return renderData();
+    },
+    'create-cohort': async target => {
+      const name = (window.prompt('请输入新届别名称（例如：初2029届）', '初2029届') || '').trim();
+      if (!name) return;
+      if (!S.customCohorts.includes(name)) S.customCohorts = [name, ...S.customCohorts];
+      S.dataCohort = name;
+      persist();
+      return renderData();
+    },
+    'open-merge-subject': async target => {
+      return openMergeSubjectDrawer(target.dataset.id || S.examId);
+    },
+    'merge-sub-preview': async target => {
+      return runMergeSubject(true);
+    },
+    'merge-sub-commit': async target => {
+      return runMergeSubject(false);
+    },
+    'toggle-pe-total': async target => {
+      return togglePeInTotal();
+    },
+    'open-multi-import': async target => {
+      return openMultiImportDrawer();
+    },
+    'multi-commit': async target => {
+      return commitMultiImport();
+    },
+    'open-student-cards': async target => {
+      return openStudentCardsDrawer(target.dataset.class || '');
+    },
+    'download-student-cards-zip': async target => {
+      return downloadStudentCardsZip();
+    },
+    'open-prompt-studio': async target => {
+      return openBriefPromptDrawer();
+    },
+    'open-student-prompt': async target => {
+      return openStudentPromptDrawer();
+    },
+    'prompt-scenario': async target => {
+      if (target.dataset.target === 'student') {
+        S.studentPromptOpts = { ...S.studentPromptOpts, scenario: target.dataset.scenario || 'talk' };
+      } else {
+        S.promptOpts = { ...S.promptOpts, scenario: target.dataset.scenario || 'meeting' };
       }
-      case 'score-edit-revoke-preview':
-        return openScorePreviewDrawer({ mode: 'revoke', editId: target.dataset.editId });
-      case 'score-edit-confirm-revoke':
-        return confirmRevokeEdit(target.dataset.editId);
-      case 'score-edit-choose-import':
-        $('score-edits-import-file')?.click();
-        return;
-      case 'score-exam-publish':
-        return publishExam();
-      case 'score-exam-unlock':
-        return unlockExam();
-      case 'open-import':
-        return openImportDrawer();
-      case 'open-import-term':
-        return openImportDrawer(target.dataset.grade || '', target.dataset.term || '');
-      case 'select-cohort':
-        S.dataCohort = target.dataset.cohort || '';
-        persist();
-        return renderData();
-      case 'create-cohort': {
-        const name = (window.prompt('请输入新届别名称（例如：初2029届）', '初2029届') || '').trim();
-        if (!name) return;
-        if (!S.customCohorts.includes(name)) S.customCohorts = [name, ...S.customCohorts];
-        S.dataCohort = name;
-        persist();
-        return renderData();
-      }
-      case 'open-merge-subject':
-        return openMergeSubjectDrawer(target.dataset.id || S.examId);
-      case 'merge-sub-preview':
-        return runMergeSubject(true);
-      case 'merge-sub-commit':
-        return runMergeSubject(false);
-      case 'toggle-pe-total':
-        return togglePeInTotal();
-      case 'open-multi-import':
-        return openMultiImportDrawer();
-      case 'multi-commit':
-        return commitMultiImport();
-      case 'open-student-cards':
-        return openStudentCardsDrawer(target.dataset.class || '');
-      case 'download-student-cards-zip':
-        return downloadStudentCardsZip();
-      case 'open-prompt-studio':
-        return openBriefPromptDrawer();
-      case 'open-student-prompt':
-        return openStudentPromptDrawer();
-      case 'prompt-scenario': {
-        if (target.dataset.target === 'student') {
-          S.studentPromptOpts = { ...S.studentPromptOpts, scenario: target.dataset.scenario || 'talk' };
-        } else {
-          S.promptOpts = { ...S.promptOpts, scenario: target.dataset.scenario || 'meeting' };
-        }
-        return refreshPromptDrawer();
-      }
-      case 'prompt-copy': {
-        const txt = $('prompt-preview-box')?.value || '';
-        return window.LeaderPrompts?.copyText(txt);
-      }
-      case 'print-single-card':
-        return printSingleStudentCard(target.dataset.studentId, target.dataset.examId || '');
-      case 'open-student-profile': {
-        hideGlobalSearchDropdown();
-        const inp = $('global-student-input');
-        if (inp) inp.value = '';
-        return openStudentProfileDrawer({
-          grade: target.dataset.grade || '',
-          studentId: target.dataset.studentId || '',
-          name: target.dataset.name || '',
-          className: target.dataset.class || '',
-        });
-      }
-      case 'brief-jump': {
-        closeDrawer();
-        if (target.dataset.id) {
-          S.examId = target.dataset.id;
-          S.analysis = null;
-          S.brief = null;
-          S.briefRatioOverride = false;
-          S.stagedEdits = {};
-          S.pendingImportEdits = null;
-        }
-        if (target.dataset.class) S.briefClass = target.dataset.class;
-        if (target.dataset.section) S.briefSection = target.dataset.section;
-        persist();
-        return go('brief');
-      }
-      case 'download-class-zip':
-        return downloadClassPackagesZip();
-      case 'open-abc-export':
-        return openAbcExportDrawer();
-      case 'abc-mode': {
-        S.abcExportMode = target.dataset.mode === 'abc' ? 'abc' : 'six';
-        persist();
-        if (S.drawerType === 'abc-export' && S.analysis && window.LeaderBrief) {
-          const cls = S.briefClass || S.studentClass || S.analysis.classes?.[0] || '';
-          $('drawer-content').innerHTML = window.LeaderBrief.abcExportDrawerHTML(S.analysis, cls, S.abcExportMode);
-        }
-        return;
-      }
-      case 'download-abc-xlsx':
-        return downloadClassAbc('xlsx');
-      case 'download-abc-zip':
-        return downloadClassAbc('zip');
-      case 'download-abc-class':
-        return downloadClassAbc('xlsx', target.dataset.class || S.briefClass || '');
-      case 'brief-section':
-        S.briefSection = target.dataset.section || 'overview';
-        persist();
-        return renderBrief();
-      case 'brief-select-class': {
-        const next = target.dataset.class;
-        if (!next || next === S.briefClass) return;
-        S.briefClass = next;
-        await loadBrief();
-        renderBrief();
-        return;
-      }
-      case 'brief-diverge-mode':
-        S.briefDivergeMode = target.dataset.mode === 'high' ? 'high' : 'main';
-        return renderBrief();
-      case 'overview-select-grade':
-        S.overviewGrade = target.dataset.grade || '';
-        S.overviewHeatmapAll = false;
-        return renderOverview();
-      case 'overview-toggle-heatmap':
-        S.overviewHeatmapAll = !S.overviewHeatmapAll;
-        return renderOverview();
-      case 'trend-scale':
-        S.classTrendScale = target.dataset.scale || 'raw';
-        return renderTrends();
-      case 'example':
-        return example();
-      case 'open-exam':
+      return refreshPromptDrawer();
+    },
+    'prompt-copy': async target => {
+      const txt = $('prompt-preview-box')?.value || '';
+      return window.LeaderPrompts?.copyText(txt);
+    },
+    'print-single-card': async target => {
+      return printSingleStudentCard(target.dataset.studentId, target.dataset.examId || '');
+    },
+    'open-student-profile': async target => {
+      hideGlobalSearchDropdown();
+      const inp = $('global-student-input');
+      if (inp) inp.value = '';
+      return openStudentProfileDrawer({
+        grade: target.dataset.grade || '',
+        studentId: target.dataset.studentId || '',
+        name: target.dataset.name || '',
+        className: target.dataset.class || '',
+      });
+    },
+    'brief-jump': async target => {
+      closeDrawer();
+      if (target.dataset.id) {
         S.examId = target.dataset.id;
         S.analysis = null;
         S.brief = null;
         S.briefRatioOverride = false;
         S.stagedEdits = {};
         S.pendingImportEdits = null;
-        S.subject = '总分';
-        S.compareTab = 'classes';
-        return go('compare');
-      case 'open-subject':
-        S.examId = target.dataset.id;
-        S.analysis = null;
-        S.brief = null;
-        S.briefRatioOverride = false;
-        S.stagedEdits = {};
-        S.pendingImportEdits = null;
-        S.subject = target.dataset.subject;
-        S.compareTab = 'classes';
-        return go('compare');
-      case 'open-quality':
-        S.examId = target.dataset.id;
-        S.analysis = null;
-        S.brief = null;
-        S.briefRatioOverride = false;
-        S.stagedEdits = {};
-        S.pendingImportEdits = null;
-        S.tableId = 'quality';
-        S.reportSearch = '';
-        return go('reports');
-      case 'compare-tab':
-        S.compareTab = target.dataset.tab;
-        S.page = 0;
-        if (S.compareTab === 'items') {
-          await loadItemAnalyses();
-        }
-        return renderCompare();
-      case 'class-detail':
-        return classDetail(target.dataset.class);
-      case 'achiever-detail':
-        return achieverDetail(target.dataset.class, target.dataset.subject);
-      case 'student-detail':
-        return studentDetail(Number(target.dataset.index));
-      case 'growth-detail':
-        return growthDetail(target.dataset.id);
-      case 'close-drawer':
-        return closeDrawer();
-      case 'copy-classes':
-        return Z.copyTable(classTable());
-      case 'csv-classes': {
-        const table = classTable();
-        markExported();
-        return Z.downloadTable(table, `${S.analysis.metadata.name}_${table.title}.csv`);
       }
-      case 'copy-class-trends': {
-        const exams = S.trends?.exams || [];
-        if (exams.length < 2) return;
-        return Z.copyTable(classTrendTable(exams).table);
+      if (target.dataset.class) S.briefClass = target.dataset.class;
+      if (target.dataset.section) S.briefSection = target.dataset.section;
+      persist();
+      return go('brief');
+    },
+    'download-class-zip': async target => {
+      return downloadClassPackagesZip();
+    },
+    'open-abc-export': async target => {
+      return openAbcExportDrawer();
+    },
+    'abc-mode': async target => {
+      S.abcExportMode = target.dataset.mode === 'abc' ? 'abc' : 'six';
+      persist();
+      if (S.drawerType === 'abc-export' && S.analysis && window.LeaderBrief) {
+        const cls = S.briefClass || S.studentClass || S.analysis.classes?.[0] || '';
+        $('drawer-content').innerHTML = window.LeaderBrief.abcExportDrawerHTML(S.analysis, cls, S.abcExportMode);
       }
-      case 'csv-class-trends': {
-        const exams = S.trends?.exams || [];
-        if (exams.length < 2) return;
-        const { table } = classTrendTable(exams);
-        return Z.downloadTable(table, `${table.title}.csv`);
+      return;
+    },
+    'download-abc-xlsx': async target => {
+      return downloadClassAbc('xlsx');
+    },
+    'download-abc-zip': async target => {
+      return downloadClassAbc('zip');
+    },
+    'download-abc-class': async target => {
+      return downloadClassAbc('xlsx', target.dataset.class || S.briefClass || '');
+    },
+    'brief-section': async target => {
+      S.briefSection = target.dataset.section || 'overview';
+      persist();
+      return renderBrief();
+    },
+    'brief-select-class': async target => {
+      const next = target.dataset.class;
+      if (!next || next === S.briefClass) return;
+      S.briefClass = next;
+      await loadBrief();
+      renderBrief();
+      return;
+    },
+    'brief-diverge-mode': async target => {
+      S.briefDivergeMode = target.dataset.mode === 'high' ? 'high' : 'main';
+      return renderBrief();
+    },
+    'overview-select-grade': async target => {
+      S.overviewGrade = target.dataset.grade || '';
+      S.overviewHeatmapAll = false;
+      return renderOverview();
+    },
+    'overview-toggle-heatmap': async target => {
+      S.overviewHeatmapAll = !S.overviewHeatmapAll;
+      return renderOverview();
+    },
+    'trend-scale': async target => {
+      S.classTrendScale = target.dataset.scale || 'raw';
+      return renderTrends();
+    },
+    'example': async target => {
+      return example();
+    },
+    'open-exam': async target => {
+      S.examId = target.dataset.id;
+      S.analysis = null;
+      S.brief = null;
+      S.briefRatioOverride = false;
+      S.stagedEdits = {};
+      S.pendingImportEdits = null;
+      S.subject = '总分';
+      S.compareTab = 'classes';
+      return go('compare');
+    },
+    'open-subject': async target => {
+      S.examId = target.dataset.id;
+      S.analysis = null;
+      S.brief = null;
+      S.briefRatioOverride = false;
+      S.stagedEdits = {};
+      S.pendingImportEdits = null;
+      S.subject = target.dataset.subject;
+      S.compareTab = 'classes';
+      return go('compare');
+    },
+    'open-quality': async target => {
+      S.examId = target.dataset.id;
+      S.analysis = null;
+      S.brief = null;
+      S.briefRatioOverride = false;
+      S.stagedEdits = {};
+      S.pendingImportEdits = null;
+      S.tableId = 'quality';
+      S.reportSearch = '';
+      return go('reports');
+    },
+    'compare-tab': async target => {
+      S.compareTab = target.dataset.tab;
+      S.page = 0;
+      if (S.compareTab === 'items') {
+        await loadItemAnalyses();
       }
-      case 'copy-students':
-        return Z.copyTable(studentTable());
-      case 'print-students':
-        markExported();
-        return Z.printTables([studentTable()], S.analysis.metadata.name, subtitle());
-      case 'copy-drawer':
-        return Z.copyTable(S.drawerTable);
-      case 'print-drawer':
-        markExported();
-        return Z.printTables([S.drawerTable], S.analysis.metadata.name, subtitle());
-      case 'note-class':
-        S.noteClass = target.dataset.class;
-        return go('notes');
-      case 'edit-note':
-        S.confirmDeleteNote = '';
-        return editNote(target.dataset.id);
-      case 'delete-note': {
-        const id = target.dataset.id;
-        if (S.confirmDeleteNote !== id) {
-          S.confirmDeleteNote = id;
-          renderNotes();
-          Z.notice('再次点击“确认删除”将永久删除该条教研记录。');
-          return;
-        }
-        await Z.api('/api/notes/' + encodeURIComponent(id) + '/delete', {});
-        S.confirmDeleteNote = '';
-        S.notes = (await Z.api('/api/notes?exam_id=' + encodeURIComponent(S.examId))).notes || [];
+      return renderCompare();
+    },
+    'class-detail': async target => {
+      return classDetail(target.dataset.class);
+    },
+    'achiever-detail': async target => {
+      return achieverDetail(target.dataset.class, target.dataset.subject);
+    },
+    'student-detail': async target => {
+      return studentDetail(Number(target.dataset.index));
+    },
+    'growth-detail': async target => {
+      return growthDetail(target.dataset.id);
+    },
+    'close-drawer': async target => {
+      return closeDrawer();
+    },
+    'copy-classes': async target => {
+      return Z.copyTable(classTable());
+    },
+    'csv-classes': async target => {
+      const table = classTable();
+      markExported();
+      return Z.downloadTable(table, `${S.analysis.metadata.name}_${table.title}.csv`);
+    },
+    'copy-class-trends': async target => {
+      const exams = S.trends?.exams || [];
+      if (exams.length < 2) return;
+      return Z.copyTable(classTrendTable(exams).table);
+    },
+    'csv-class-trends': async target => {
+      const exams = S.trends?.exams || [];
+      if (exams.length < 2) return;
+      const { table } = classTrendTable(exams);
+      return Z.downloadTable(table, `${table.title}.csv`);
+    },
+    'copy-students': async target => {
+      return Z.copyTable(studentTable());
+    },
+    'print-students': async target => {
+      markExported();
+      return Z.printTables([studentTable()], S.analysis.metadata.name, subtitle());
+    },
+    'copy-drawer': async target => {
+      return Z.copyTable(S.drawerTable);
+    },
+    'print-drawer': async target => {
+      markExported();
+      return Z.printTables([S.drawerTable], S.analysis.metadata.name, subtitle());
+    },
+    'note-class': async target => {
+      S.noteClass = target.dataset.class;
+      return go('notes');
+    },
+    'edit-note': async target => {
+      S.confirmDeleteNote = '';
+      return editNote(target.dataset.id);
+    },
+    'delete-note': async target => {
+      const id = target.dataset.id;
+      if (S.confirmDeleteNote !== id) {
+        S.confirmDeleteNote = id;
         renderNotes();
-        Z.notice('教研记录已删除。');
+        Z.notice('再次点击“确认删除”将永久删除该条教研记录。');
         return;
       }
-      case 'report-tab':
-        S.tableId = target.dataset.table;
-        S.reportSearch = '';
-        S.page = 0;
-        return renderReports();
-      case 'copy-report':
-        return Z.copyTable(reportTable());
-      case 'csv-report': {
-        const table = reportTable();
-        markExported();
-        return Z.downloadTable(table, `${S.analysis.metadata.name}_${table.title}.csv`);
+      await Z.api('/api/notes/' + encodeURIComponent(id) + '/delete', {});
+      S.confirmDeleteNote = '';
+      S.notes = (await Z.api('/api/notes?exam_id=' + encodeURIComponent(S.examId))).notes || [];
+      renderNotes();
+      Z.notice('教研记录已删除。');
+      return;
+    },
+    'report-tab': async target => {
+      S.tableId = target.dataset.table;
+      S.reportSearch = '';
+      S.page = 0;
+      return renderReports();
+    },
+    'copy-report': async target => {
+      return Z.copyTable(reportTable());
+    },
+    'csv-report': async target => {
+      const table = reportTable();
+      markExported();
+      return Z.downloadTable(table, `${S.analysis.metadata.name}_${table.title}.csv`);
+    },
+    'print-report': async target => {
+      markExported();
+      return Z.printTables([reportTable()], S.analysis.metadata.name, subtitle());
+    },
+    'print-all': async target => {
+      markExported();
+      return Z.printTables(S.analysis.tables, S.analysis.metadata.name, subtitle());
+    },
+    'xlsx': async target => {
+      markExported();
+      return Z.downloadWorkbook(S.analysis);
+    },
+    'save-import': async target => {
+      return saveImport();
+    },
+    'save-drawer-import': async target => {
+      return saveImport('drawer-');
+    },
+    'discard-import': async target => {
+      readImportMeta();
+      S.pending = null;
+      S.pendingHygiene = null;
+      return renderData();
+    },
+    'discard-drawer-import': async target => {
+      readImportMeta('drawer-');
+      S.pending = null;
+      S.pendingHygiene = null;
+      return refreshImportDrawer();
+    },
+    'edit-exam': async target => {
+      return editExam(target.dataset.id);
+    },
+    'rules': async target => {
+      return rules(target.dataset.id || S.examId);
+    },
+    'rule-mark-preset': async target => {
+      return applyRuleMarkPreset(target.dataset.preset);
+    },
+    'all-classes': async target => {
+      $('rules-form')
+        ?.querySelectorAll('[name="classes"]')
+        .forEach(x => (x.checked = true));
+      return;
+    },
+    'twenty-classes': async target => {
+      $('rules-form')
+        ?.querySelectorAll('[name="classes"]')
+        .forEach(x => (x.checked = Number(x.value) >= 1 && Number(x.value) <= 20));
+      return;
+    },
+    'archive': async target => {
+      await Z.api('/api/exams/' + encodeURIComponent(target.dataset.id) + '/archive', {});
+      S.analysis = null;
+      S.confirmDeleteExam = '';
+      await loadExams();
+      await loadView();
+      Z.notice('考试已归档，可在下方恢复。');
+      return;
+    },
+    'restore-exam': async target => {
+      await Z.api('/api/exams/' + encodeURIComponent(target.dataset.id) + '/restore', {});
+      S.confirmDeleteExam = '';
+      await loadExams();
+      await loadView();
+      Z.notice('考试已恢复。');
+      return;
+    },
+    'delete-exam': async target => {
+      const id = target.dataset.id;
+      if (S.confirmDeleteExam !== id) {
+        S.confirmDeleteExam = id;
+        renderData();
+        Z.notice('再次点击“确认删除”将永久删除该已归档考试及其教研记录。');
+        return;
       }
-      case 'print-report':
-        markExported();
-        return Z.printTables([reportTable()], S.analysis.metadata.name, subtitle());
-      case 'print-all':
-        markExported();
-        return Z.printTables(S.analysis.tables, S.analysis.metadata.name, subtitle());
-      case 'xlsx':
-        markExported();
-        return Z.downloadWorkbook(S.analysis);
-      case 'save-import':
-        return saveImport();
-      case 'save-drawer-import':
-        return saveImport('drawer-');
-      case 'discard-import':
-        readImportMeta();
-        S.pending = null;
-        S.pendingHygiene = null;
-        return renderData();
-      case 'discard-drawer-import':
-        readImportMeta('drawer-');
-        S.pending = null;
-        S.pendingHygiene = null;
-        return refreshImportDrawer();
-      case 'edit-exam':
-        return editExam(target.dataset.id);
-      case 'rules':
-        return rules(target.dataset.id || S.examId);
-      case 'rule-mark-preset':
-        return applyRuleMarkPreset(target.dataset.preset);
-      case 'all-classes':
-        $('rules-form')
-          ?.querySelectorAll('[name="classes"]')
-          .forEach(x => (x.checked = true));
-        return;
-      case 'twenty-classes':
-        $('rules-form')
-          ?.querySelectorAll('[name="classes"]')
-          .forEach(x => (x.checked = Number(x.value) >= 1 && Number(x.value) <= 20));
-        return;
-      case 'archive':
-        await Z.api('/api/exams/' + encodeURIComponent(target.dataset.id) + '/archive', {});
-        S.analysis = null;
-        S.confirmDeleteExam = '';
-        await loadExams();
-        await loadView();
-        Z.notice('考试已归档，可在下方恢复。');
-        return;
-      case 'restore-exam':
-        await Z.api('/api/exams/' + encodeURIComponent(target.dataset.id) + '/restore', {});
-        S.confirmDeleteExam = '';
-        await loadExams();
-        await loadView();
-        Z.notice('考试已恢复。');
-        return;
-      case 'delete-exam': {
-        const id = target.dataset.id;
-        if (S.confirmDeleteExam !== id) {
-          S.confirmDeleteExam = id;
-          renderData();
-          Z.notice('再次点击“确认删除”将永久删除该已归档考试及其教研记录。');
-          return;
-        }
-        await Z.api('/api/exams/' + encodeURIComponent(id) + '/delete', {});
-        S.confirmDeleteExam = '';
-        await loadExams();
-        await loadView();
-        Z.notice('已归档考试已彻底删除。');
-        return;
-      }
-      case 'choose-backup':
-        $('backup-file').click();
-        return;
-      case 's3-config':
-        return openS3ConfigDrawer();
-      case 's3-test':
-        return testS3Config();
-      case 's3-clear': {
-        const res = await Z.api('/api/s3/config', { clear: true });
-        S.s3 = { config: res.config, status: res.status };
-        closeDrawer();
-        if (S.view === 'data') renderData();
-        Z.notice('已清除本机 S3 连接配置。');
-        return;
-      }
-      case 's3-backup':
-        return backupToS3(false);
-      case 's3-backup-drawer':
-        return backupToS3(true);
-      case 's3-snapshots':
-        return openS3SnapshotsDrawer();
-      case 's3-diff':
-        return previewS3Diff(target.dataset.key);
-      case 's3-diff-close':
-        S.s3Diff = null;
+      await Z.api('/api/exams/' + encodeURIComponent(id) + '/delete', {});
+      S.confirmDeleteExam = '';
+      await loadExams();
+      await loadView();
+      Z.notice('已归档考试已彻底删除。');
+      return;
+    },
+    'choose-backup': async target => {
+      $('backup-file').click();
+      return;
+    },
+    's3-config': async target => {
+      return openS3ConfigDrawer();
+    },
+    's3-test': async target => {
+      return testS3Config();
+    },
+    's3-clear': async target => {
+      const res = await Z.api('/api/s3/config', { clear: true });
+      S.s3 = { config: res.config, status: res.status };
+      closeDrawer();
+      if (S.view === 'data') renderData();
+      Z.notice('已清除本机 S3 连接配置。');
+      return;
+    },
+    's3-backup': async target => {
+      return backupToS3(false);
+    },
+    's3-backup-drawer': async target => {
+      return backupToS3(true);
+    },
+    's3-snapshots': async target => {
+      return openS3SnapshotsDrawer();
+    },
+    's3-diff': async target => {
+      return previewS3Diff(target.dataset.key);
+    },
+    's3-diff-close': async target => {
+      S.s3Diff = null;
+      $('drawer-content').innerHTML = window.LeaderS3.snapshotsDrawerHTML(
+        S.s3Snapshots,
+        S.s3?.config,
+        S.confirmDeleteS3,
+        null
+      );
+      return;
+    },
+    's3-restore': async target => {
+      return restoreFromS3(target.dataset.key, target.dataset.mode || 'smart_merge');
+    },
+    's3-delete': async target => {
+      const key = target.dataset.key;
+      if (S.confirmDeleteS3 !== key) {
+        S.confirmDeleteS3 = key;
         $('drawer-content').innerHTML = window.LeaderS3.snapshotsDrawerHTML(
           S.s3Snapshots,
           S.s3?.config,
           S.confirmDeleteS3,
-          null
+          S.s3Diff
         );
-        return;
-      case 's3-restore':
-        return restoreFromS3(target.dataset.key, target.dataset.mode || 'smart_merge');
-      case 's3-delete': {
-        const key = target.dataset.key;
-        if (S.confirmDeleteS3 !== key) {
-          S.confirmDeleteS3 = key;
-          $('drawer-content').innerHTML = window.LeaderS3.snapshotsDrawerHTML(
-            S.s3Snapshots,
-            S.s3?.config,
-            S.confirmDeleteS3,
-            S.s3Diff
-          );
-          Z.notice('再次点击“确认删除”将从云端永久删除该快照。');
-          return;
-        }
-        await Z.api('/api/s3/delete', { key });
-        S.confirmDeleteS3 = '';
-        const listRes = await Z.api('/api/s3/backups');
-        S.s3Snapshots = listRes.snapshots || [];
-        $('drawer-content').innerHTML = window.LeaderS3.snapshotsDrawerHTML(S.s3Snapshots, S.s3?.config, '', S.s3Diff);
-        Z.notice('云端快照已删除。');
+        Z.notice('再次点击“确认删除”将从云端永久删除该快照。');
         return;
       }
-      case 'history': {
-        const error = $('history-error');
-        if (error) error.hidden = true;
-        if (!S.historySelection.length) {
-          if (error) {
-            error.textContent = '请至少选择一场考试。';
-            error.hidden = false;
-          }
-          return;
+      await Z.api('/api/s3/delete', { key });
+      S.confirmDeleteS3 = '';
+      const listRes = await Z.api('/api/s3/backups');
+      S.s3Snapshots = listRes.snapshots || [];
+      $('drawer-content').innerHTML = window.LeaderS3.snapshotsDrawerHTML(S.s3Snapshots, S.s3?.config, '', S.s3Diff);
+      Z.notice('云端快照已删除。');
+      return;
+    },
+    'history': async target => {
+      const error = $('history-error');
+      if (error) error.hidden = true;
+      if (!S.historySelection.length) {
+        if (error) {
+          error.textContent = '请至少选择一场考试。';
+          error.hidden = false;
         }
-        if (S.historySelection.length < 2 && S.trends?.exams?.length > 1) {
-          if (error) {
-            error.textContent = '请至少选择两场考试，再生成成长轨迹。';
-            error.hidden = false;
-          }
-          return;
+        return;
+      }
+      if (S.historySelection.length < 2 && S.trends?.exams?.length > 1) {
+        if (error) {
+          error.textContent = '请至少选择两场考试，再生成成长轨迹。';
+          error.hidden = false;
         }
-        const selectedWeights = {};
-        for (const id of S.historySelection) {
-          if (S.weights[id] !== undefined) {
-            const value = Number(S.weights[id]);
-            if (!Number.isFinite(value) || value <= 0 || value > 1000) {
-              if (error) {
-                error.textContent = '考试权重必须大于0且不超过1000。';
-                error.hidden = false;
-              }
-              return;
+        return;
+      }
+      const selectedWeights = {};
+      for (const id of S.historySelection) {
+        if (S.weights[id] !== undefined) {
+          const value = Number(S.weights[id]);
+          if (!Number.isFinite(value) || value <= 0 || value > 1000) {
+            if (error) {
+              error.textContent = '考试权重必须大于0且不超过1000。';
+              error.hidden = false;
             }
-            selectedWeights[id] = value;
+            return;
           }
+          selectedWeights[id] = value;
         }
-        S.history = await Z.api('/api/history', {
-          grade: metadata().grade,
-          exam_ids: S.historySelection,
-          weights: selectedWeights,
-        });
-        S.historyPage = 0;
-        return renderTrends();
       }
-      case 'copy-history':
-        return Z.copyTable(historyTable());
-      case 'csv-history':
-        return Z.downloadTable(historyTable(), `${metadata().grade || '历次'}_综合名次.csv`);
-      case 'open-teachers':
-        return openTeachersDrawer();
-      case 'open-batch-print':
-        if (!S.brief) return;
-        return openDrawer(
-          '批量打印全年级班情报告',
-          `${S.brief.meta.grade} · ${S.brief.meta.exam_name}`,
-          window.LeaderBrief.batchPrintDrawerHTML(S.brief),
-          'batch-print'
-        );
-      case 'open-print-studio':
-        return openPrintStudioDrawer();
-      case 'studio-preset': {
-        const p = window.LeaderPrintStudio?.PRESETS?.[target.dataset.preset];
-        if (!p) return;
-        S.printStudio = {
-          ...S.printStudio,
-          preset: p.id,
-          enabled: [...p.enabled],
-          order: [...p.order],
-          m4Filter: p.m4Filter,
-          m4Sort: p.m4Sort,
-          m4PageBreak: p.m4PageBreak,
-          m6Variant: p.m6Variant,
-          m7Ratio: p.m7Ratio,
-          m10Filter: p.m10Filter || 'all',
-          m10Sort: p.m10Sort || 'surname',
-          m10PageBreak: p.m10PageBreak !== false,
-          m10IncludeGroups: !!p.m10IncludeGroups,
-        };
-        refreshPrintStudioDrawer();
-        return;
+      S.history = await Z.api('/api/history', {
+        grade: metadata().grade,
+        exam_ids: S.historySelection,
+        weights: selectedWeights,
+      });
+      S.historyPage = 0;
+      return renderTrends();
+    },
+    'copy-history': async target => {
+      return Z.copyTable(historyTable());
+    },
+    'csv-history': async target => {
+      return Z.downloadTable(historyTable(), `${metadata().grade || '历次'}_综合名次.csv`);
+    },
+    'open-teachers': async target => {
+      return openTeachersDrawer();
+    },
+    'open-batch-print': async target => {
+      if (!S.brief) return;
+      return openDrawer(
+        '批量打印全年级班情报告',
+        `${S.brief.meta.grade} · ${S.brief.meta.exam_name}`,
+        window.LeaderBrief.batchPrintDrawerHTML(S.brief),
+        'batch-print'
+      );
+    },
+    'open-print-studio': async target => {
+      return openPrintStudioDrawer();
+    },
+    'studio-preset': async target => {
+      const p = window.LeaderPrintStudio?.PRESETS?.[target.dataset.preset];
+      if (!p) return;
+      S.printStudio = {
+        ...S.printStudio,
+        preset: p.id,
+        enabled: [...p.enabled],
+        order: [...p.order],
+        m4Filter: p.m4Filter,
+        m4Sort: p.m4Sort,
+        m4PageBreak: p.m4PageBreak,
+        m6Variant: p.m6Variant,
+        m7Ratio: p.m7Ratio,
+        m10Filter: p.m10Filter || 'all',
+        m10Sort: p.m10Sort || 'surname',
+        m10PageBreak: p.m10PageBreak !== false,
+        m10IncludeGroups: !!p.m10IncludeGroups,
+      };
+      refreshPrintStudioDrawer();
+      return;
+    },
+    'studio-select-all': async target => {
+      if (!window.LeaderPrintStudio) return;
+      S.printStudio = {
+        ...S.printStudio,
+        preset: 'custom',
+        enabled: window.LeaderPrintStudio.MODULES.map(m => m.id),
+      };
+      refreshPrintStudioDrawer();
+      return;
+    },
+    'studio-move': async target => {
+      const modId = target.dataset.mod,
+        dir = Number(target.dataset.dir);
+      const ord = [...(S.printStudio?.order || [])];
+      const i = ord.indexOf(modId),
+        j = i + dir;
+      if (i < 0 || j < 0 || j >= ord.length) return;
+      [ord[i], ord[j]] = [ord[j], ord[i]];
+      S.printStudio = { ...S.printStudio, preset: 'custom', order: ord };
+      refreshPrintStudioDrawer();
+      return;
+    },
+    'studio-print': async target => {
+      return executePrintStudio();
+    },
+    'brief-lvl-tab': async target => {
+      S.briefLevelTab = target.dataset.tab || 'dist';
+      return renderBrief();
+    },
+    'brief-lvl-filter': async target => {
+      S.briefLevelFilter = target.dataset.filter || 'all';
+      return renderBrief();
+    },
+    'brief-lvl-subject': async target => {
+      S.briefLevelSubject = target.dataset.subject || '';
+      return renderBrief();
+    },
+    'copy-brief-levers': async target => {
+      if (S.brief && window.LeaderLevels)
+        return Z.copyTable(window.LeaderLevels.leversTableObj(S.brief, S.briefLevelFilter));
+      return;
+    },
+    'csv-brief-levers': async target => {
+      if (S.brief && window.LeaderLevels) {
+        const t = window.LeaderLevels.leversTableObj(S.brief, S.briefLevelFilter);
+        markExported();
+        return Z.downloadTable(t, `${t.title}.csv`);
       }
-      case 'studio-select-all': {
-        if (!window.LeaderPrintStudio) return;
-        S.printStudio = {
-          ...S.printStudio,
-          preset: 'custom',
-          enabled: window.LeaderPrintStudio.MODULES.map(m => m.id),
-        };
-        refreshPrintStudioDrawer();
-        return;
+      return;
+    },
+    'print-brief-levers': async target => {
+      if (S.brief && window.LeaderPrintStudio) {
+        markExported();
+        return window.LeaderPrintStudio.printSingleLevers(S.brief, S.briefLevelFilter, S.briefLevelSort || 'surname');
       }
-      case 'studio-move': {
-        const modId = target.dataset.mod,
-          dir = Number(target.dataset.dir);
-        const ord = [...(S.printStudio?.order || [])];
-        const i = ord.indexOf(modId),
-          j = i + dir;
-        if (i < 0 || j < 0 || j >= ord.length) return;
-        [ord[i], ord[j]] = [ord[j], ord[i]];
-        S.printStudio = { ...S.printStudio, preset: 'custom', order: ord };
-        refreshPrintStudioDrawer();
-        return;
+      return;
+    },
+    'print-teacher-safe': async target => {
+      if (S.brief && window.LeaderPrintStudio) {
+        markExported();
+        return window.LeaderPrintStudio.printTeacherSafePacket(S.brief);
       }
-      case 'studio-print':
-        return executePrintStudio();
-      case 'brief-lvl-tab':
-        S.briefLevelTab = target.dataset.tab || 'dist';
-        return renderBrief();
-      case 'brief-lvl-filter':
-        S.briefLevelFilter = target.dataset.filter || 'all';
-        return renderBrief();
-      case 'brief-lvl-subject':
-        S.briefLevelSubject = target.dataset.subject || '';
-        return renderBrief();
-      case 'copy-brief-levers':
-        if (S.brief && window.LeaderLevels)
-          return Z.copyTable(window.LeaderLevels.leversTableObj(S.brief, S.briefLevelFilter));
-        return;
-      case 'csv-brief-levers':
-        if (S.brief && window.LeaderLevels) {
-          const t = window.LeaderLevels.leversTableObj(S.brief, S.briefLevelFilter);
-          markExported();
-          return Z.downloadTable(t, `${t.title}.csv`);
-        }
-        return;
-      case 'print-brief-levers':
-        if (S.brief && window.LeaderPrintStudio) {
-          markExported();
-          return window.LeaderPrintStudio.printSingleLevers(S.brief, S.briefLevelFilter, S.briefLevelSort || 'surname');
-        }
-        return;
-      case 'print-teacher-safe':
-        if (S.brief && window.LeaderPrintStudio) {
-          markExported();
-          return window.LeaderPrintStudio.printTeacherSafePacket(S.brief);
-        }
-        return;
-      case 'print-subject-groups':
-        if (S.brief && window.LeaderLevels) {
-          markExported();
-          return window.LeaderLevels.printSubjectGroups(S.brief, target.dataset.subject);
-        }
-        return;
-      case 'brief-comp-filter':
-        S.briefCompFilter = target.dataset.filter || 'all';
-        return renderBrief();
-      case 'copy-brief-comp':
-        if (S.brief && window.LeaderPrintStudio)
-          return Z.copyTable(window.LeaderPrintStudio.comparisonTableObj(S.brief, S.briefCompFilter, S.briefCompSort));
-        return;
-      case 'csv-brief-comp':
-        if (S.brief && window.LeaderPrintStudio) {
-          const t = window.LeaderPrintStudio.comparisonTableObj(S.brief, S.briefCompFilter, S.briefCompSort);
-          markExported();
-          return Z.downloadTable(t, `${t.title}.csv`);
-        }
-        return;
-      case 'print-brief-comp':
-        if (S.brief && window.LeaderPrintStudio) {
-          markExported();
-          return window.LeaderPrintStudio.printSingleComparison(S.brief, S.briefCompFilter, S.briefCompSort);
-        }
-        return;
-      case 'batch-print-run':
-        return runBatchPrint(target.dataset.kind, target.dataset.ratio);
-      case 'print-brief-card':
-        if (S.brief) {
-          markExported();
-          return window.LeaderBrief.printBriefs(S.brief, 'card');
-        }
-        return;
-      case 'print-tpl1-leader':
-        if (S.brief) {
-          markExported();
-          return window.LeaderBrief.printBriefs(S.brief, 'tpl1-leader');
-        }
-        return;
-      case 'print-tpl1-teacher':
-        if (S.brief) {
-          markExported();
-          return window.LeaderBrief.printBriefs(S.brief, 'tpl1-teacher');
-        }
-        return;
-      case 'print-tpl2':
-        if (S.brief) {
-          markExported();
-          return window.LeaderBrief.printBriefs(S.brief, 'tpl2', S.briefTpl2Ratio);
-        }
-        return;
-      case 'brief-prev-class':
-      case 'brief-next-class': {
-        if (!S.brief) return;
-        const list = S.brief.meta.classes || [],
-          idx = list.indexOf(S.brief.meta.class);
-        const next = name === 'brief-prev-class' ? list[idx - 1] : list[idx + 1];
-        if (!next) return;
-        S.briefClass = next;
-        await loadBrief();
-        renderBrief();
-        return;
+      return;
+    },
+    'print-subject-groups': async target => {
+      if (S.brief && window.LeaderLevels) {
+        markExported();
+        return window.LeaderLevels.printSubjectGroups(S.brief, target.dataset.subject);
       }
-      case 'save-brief-ratios': {
-        if (!S.examId || !S.analysis) return;
-        const nextRules = { ...(S.analysis.rules || {}), high_ratio: S.briefHighRatio, main_ratio: S.briefMainRatio };
-        await Z.api('/api/exams/' + encodeURIComponent(S.examId) + '/rules', { rules: nextRules });
-        S.analysis = null;
-        S.briefRatioOverride = false;
-        await ensureAnalysis();
-        await loadBrief();
-        renderBrief();
-        Z.notice('已将当前双线比例保存为本场考试口径。');
-        return;
+      return;
+    },
+    'brief-comp-filter': async target => {
+      S.briefCompFilter = target.dataset.filter || 'all';
+      return renderBrief();
+    },
+    'copy-brief-comp': async target => {
+      if (S.brief && window.LeaderPrintStudio)
+        return Z.copyTable(window.LeaderPrintStudio.comparisonTableObj(S.brief, S.briefCompFilter, S.briefCompSort));
+      return;
+    },
+    'csv-brief-comp': async target => {
+      if (S.brief && window.LeaderPrintStudio) {
+        const t = window.LeaderPrintStudio.comparisonTableObj(S.brief, S.briefCompFilter, S.briefCompSort);
+        markExported();
+        return Z.downloadTable(t, `${t.title}.csv`);
       }
-      case 'brief-list-tab':
-        S.briefListTab = target.dataset.tab;
-        return renderBrief();
-      case 'brief-tpl-tab':
-        S.briefTemplateTab = target.dataset.tab;
-        return renderBrief();
-      case 'copy-brief-list':
-        if (S.brief) return Z.copyTable(window.LeaderBrief.actionListTable(S.brief, S.briefListTab));
-        return;
-      case 'csv-brief-list':
-        if (S.brief) {
-          const t = window.LeaderBrief.actionListTable(S.brief, S.briefListTab);
-          markExported();
-          return Z.downloadTable(t, `${t.title}.csv`);
-        }
-        return;
-      case 'open-class-brief':
-        S.briefClass = target.dataset.class;
-        return go('brief');
-      case 'page':
-        if (target.dataset.type === 'history') {
-          S.historyPage = Math.max(0, S.historyPage + Number(target.dataset.direction));
-          renderTrends();
-        } else {
-          S.page = Math.max(0, S.page + Number(target.dataset.direction));
-          render();
-        }
-        return;
-    }
+      return;
+    },
+    'print-brief-comp': async target => {
+      if (S.brief && window.LeaderPrintStudio) {
+        markExported();
+        return window.LeaderPrintStudio.printSingleComparison(S.brief, S.briefCompFilter, S.briefCompSort);
+      }
+      return;
+    },
+    'batch-print-run': async target => {
+      return runBatchPrint(target.dataset.kind, target.dataset.ratio);
+    },
+    'print-brief-card': async target => {
+      if (S.brief) {
+        markExported();
+        return window.LeaderBrief.printBriefs(S.brief, 'card');
+      }
+      return;
+    },
+    'print-tpl1-leader': async target => {
+      if (S.brief) {
+        markExported();
+        return window.LeaderBrief.printBriefs(S.brief, 'tpl1-leader');
+      }
+      return;
+    },
+    'print-tpl1-teacher': async target => {
+      if (S.brief) {
+        markExported();
+        return window.LeaderBrief.printBriefs(S.brief, 'tpl1-teacher');
+      }
+      return;
+    },
+    'print-tpl2': async target => {
+      if (S.brief) {
+        markExported();
+        return window.LeaderBrief.printBriefs(S.brief, 'tpl2', S.briefTpl2Ratio);
+      }
+      return;
+    },
+    'brief-prev-class': async (target, name) => {
+      if (!S.brief) return;
+      const list = S.brief.meta.classes || [],
+        idx = list.indexOf(S.brief.meta.class);
+      const next = name === 'brief-prev-class' ? list[idx - 1] : list[idx + 1];
+      if (!next) return;
+      S.briefClass = next;
+      await loadBrief();
+      renderBrief();
+      return;
+    },
+    'brief-next-class': (target, name) => ACTIONS['brief-prev-class'](target, name),
+    'save-brief-ratios': async target => {
+      if (!S.examId || !S.analysis) return;
+      const nextRules = { ...(S.analysis.rules || {}), high_ratio: S.briefHighRatio, main_ratio: S.briefMainRatio };
+      await Z.api('/api/exams/' + encodeURIComponent(S.examId) + '/rules', { rules: nextRules });
+      S.analysis = null;
+      S.briefRatioOverride = false;
+      await ensureAnalysis();
+      await loadBrief();
+      renderBrief();
+      Z.notice('已将当前双线比例保存为本场考试口径。');
+      return;
+    },
+    'brief-list-tab': async target => {
+      S.briefListTab = target.dataset.tab;
+      return renderBrief();
+    },
+    'brief-tpl-tab': async target => {
+      S.briefTemplateTab = target.dataset.tab;
+      return renderBrief();
+    },
+    'copy-brief-list': async target => {
+      if (S.brief) return Z.copyTable(window.LeaderBrief.actionListTable(S.brief, S.briefListTab));
+      return;
+    },
+    'csv-brief-list': async target => {
+      if (S.brief) {
+        const t = window.LeaderBrief.actionListTable(S.brief, S.briefListTab);
+        markExported();
+        return Z.downloadTable(t, `${t.title}.csv`);
+      }
+      return;
+    },
+    'open-class-brief': async target => {
+      S.briefClass = target.dataset.class;
+      return go('brief');
+    },
+    'page': async target => {
+      if (target.dataset.type === 'history') {
+        S.historyPage = Math.max(0, S.historyPage + Number(target.dataset.direction));
+        renderTrends();
+      } else {
+        S.page = Math.max(0, S.page + Number(target.dataset.direction));
+        render();
+      }
+      return;
+    },
+  };
+  async function action(name, target) {
+    const handler = ACTIONS[name];
+    return handler ? handler(target, name) : undefined;
   }
   document.addEventListener('click', event => {
     if (!event.target.closest('#global-stu-search')) hideGlobalSearchDropdown();
