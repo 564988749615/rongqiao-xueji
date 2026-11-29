@@ -158,6 +158,25 @@ class BriefVsPrevAndWarningsTests(LiveServerTestCase):
         self.assertFalse(b1_vs_e1['vs_prev']['is_immediate_prev'])
         self.assertEqual(b1_vs_e1['student_warnings']['compare_exam']['id'], id1)
 
+        # Elite-cohort erosion (previous top 20% / top 40% broadly declining classes)
+        ee_brief = b1['vs_prev']['elite_erosion']
+        self.assertTrue(ee_brief['available'])
+        self.assertGreaterEqual(ee_brief['high_alert_count'], 1)
+        self.assertEqual(ee_brief['alert_classes'][0]['class'], '01')
+        self.assertEqual(ee_brief['by_class']['01']['alert_level'], 'high')
+        self.assertEqual(ee_brief['by_class']['01']['main']['declined_rate'], 100.0)
+        self.assertLess(ee_brief['by_class']['01']['main']['avg_rank_change'], 0)
+        self.assertEqual(b1['vs_prev']['queue_deltas']['01']['elite_alert'], 'high')
+        self.assertNotEqual(ee_brief['by_class']['02']['alert_level'], 'high')
+
+        # Also exposed in /api/school grade_brief for the Grade Decision Cockpit
+        school = self.call('/api/school')
+        g9 = next(g for g in school['grades'] if g['grade'] == '初三')
+        ee_school = g9['grade_brief']['elite_erosion']
+        self.assertTrue(ee_school['available'])
+        self.assertEqual(ee_school['alert_classes'][0]['class'], '01')
+        self.assertIn('数学', [s['subject'] for s in ee_school['alert_classes'][0]['top_drop_subjects']])
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -928,7 +928,271 @@ def _verdict_from_deltas(
     return {"code": code, "label": label, "tone": tone, "score": score, "summary_text": summary}
 
 
-def _queue_deltas(c: _ClassContext, base_analysis: dict, base_ev_main: dict) -> dict[str, dict]:
+def _cohort_drop_stats(
+    pairs: list[tuple[dict, dict]],
+    curr_elite_ids: set[str],
+    drop_thr: int,
+    common_subs: list[str],
+) -> dict:
+    """Track how a previous exam's top cohort (e.g. prev top-20% or top-40%) performed in the current exam."""
+    total = len(pairs)
+    if not total:
+        return {
+            "prev_count": 0,
+            "keep_count": 0,
+            "keep_rate": None,
+            "drop_out_count": 0,
+            "drop_out_rate": None,
+            "declined_count": 0,
+            "declined_rate": None,
+            "big_drop_count": 0,
+            "avg_rank_change": None,
+            "median_rank_change": None,
+            "top_drop_subjects": [],
+            "worst_students": [],
+        }
+    changes: list[int] = []
+    keep = drop_out = declined = big_drop = 0
+    sub_drop_counter: Counter = Counter()
+    worst = []
+    for ps, cs in pairs:
+        sid = cs["id"]
+        in_curr = sid in curr_elite_ids
+        if in_curr:
+            keep += 1
+        else:
+            drop_out += 1
+        pr, cr = ps.get("rank"), cs.get("rank")
+        gain = int(pr - cr) if (pr is not None and cr is not None) else 0
+        changes.append(gain)
+        if gain < 0:
+            declined += 1
+        if (not in_curr) or (-gain) >= drop_thr:
+            big_drop += 1
+        if gain < 0 or not in_curr:
+            sub_drops = []
+            for sub in common_subs:
+                spr = (ps.get("ranks") or {}).get(sub)
+                scr = (cs.get("ranks") or {}).get(sub)
+                if spr is not None and scr is not None and scr > spr:
+                    sub_drops.append((int(scr - spr), sub))
+            sub_drops.sort(reverse=True)
+            for _, sub in sub_drops[:2]:
+                sub_drop_counter[sub] += 1
+            worst.append({
+                "id": sid,
+                "name": cs["name"],
+                "prev_rank": pr,
+                "curr_rank": cr,
+                "rank_drop": max(0, -gain),
+                "dropped_out": not in_curr,
+                "top_drop_sub": sub_drops[0][1] if sub_drops else "",
+            })
+    worst.sort(key=lambda x: (not x["dropped_out"], -x["rank_drop"], x["curr_rank"] or 999999))
+    sorted_ch = sorted(changes)
+    mid = total // 2
+    med = float(sorted_ch[mid]) if total % 2 == 1 else (sorted_ch[mid - 1] + sorted_ch[mid]) / 2.0
+    return {
+        "prev_count": total,
+        "keep_count": keep,
+        "keep_rate": _pct(keep, total),
+        "drop_out_count": drop_out,
+        "drop_out_rate": _pct(drop_out, total),
+        "declined_count": declined,
+        "declined_rate": _pct(declined, total),
+        "big_drop_count": big_drop,
+        "avg_rank_change": rounded(sum(changes) / total, 1),
+        "median_rank_change": rounded(med, 1),
+        "top_drop_subjects": [{"subject": sub, "count": cnt} for sub, cnt in sub_drop_counter.most_common(3)],
+        "worst_students": worst[:4],
+    }
+
+
+def _eval_class_elite_erosion(
+    cls_name: str,
+    high_st: dict,
+    main_st: dict,
+    *,
+    high_label: str,
+    main_label: str,
+    big_avg_thr: int,
+    warn_avg_thr: int,
+) -> dict:
+    """Classify one class's elite-cohort movement (prev top-20% / top-40%) and build summary reason."""
+    avg_drop_h = -(high_st["avg_rank_change"] or 0.0)
+    med_drop_h = -(high_st["median_rank_change"] or 0.0)
+    avg_drop_m = -(main_st["avg_rank_change"] or 0.0)
+    med_drop_m = -(main_st["median_rank_change"] or 0.0)
+    h_ok = high_st["prev_count"] >= 2
+    m_ok = main_st["prev_count"] >= 3
+
+    high_alert = (
+        (m_ok and (main_st["declined_rate"] or 0) >= 65.0 and (avg_drop_m >= warn_avg_thr or med_drop_m >= warn_avg_thr))
+        or (h_ok and (high_st["declined_rate"] or 0) >= 65.0 and (avg_drop_h >= warn_avg_thr or med_drop_h >= warn_avg_thr))
+        or (m_ok and (main_st["drop_out_rate"] or 0) >= 35.0)
+        or (h_ok and (high_st["drop_out_rate"] or 0) >= 40.0)
+        or (m_ok and avg_drop_m >= big_avg_thr)
+        or (h_ok and avg_drop_h >= big_avg_thr)
+    )
+    warn_alert = (
+        (m_ok and (main_st["declined_rate"] or 0) >= 55.0 and avg_drop_m > 0)
+        or (h_ok and (high_st["declined_rate"] or 0) >= 55.0 and avg_drop_h > 0)
+        or (m_ok and (main_st["drop_out_rate"] or 0) >= 25.0)
+        or (h_ok and (high_st["drop_out_rate"] or 0) >= 25.0)
+    )
+    good_rise = m_ok and (main_st["avg_rank_change"] or 0.0) >= warn_avg_thr and (main_st["drop_out_rate"] or 0.0) <= 15.0
+
+    if high_alert:
+        alert_level, alert_label = "high", "优生普遍下滑"
+    elif warn_alert:
+        alert_level, alert_label = "warn", "优生偏弱关注"
+    elif good_rise:
+        alert_level, alert_label = "good", "优生稳步抬升"
+    else:
+        alert_level, alert_label = "neutral", "优生总体平稳"
+
+    severity = (
+        max(0.0, avg_drop_m) * 1.4
+        + max(0.0, avg_drop_h) * 1.1
+        + (main_st["drop_out_rate"] or 0.0) * 0.7
+        + (high_st["drop_out_rate"] or 0.0) * 0.5
+        + ((main_st["declined_rate"] or 0.0) - 50.0) * 0.4
+    )
+
+    parts = []
+    if main_st["prev_count"]:
+        parts.append(
+            f"上次{main_label} {main_st['declined_count']}/{main_st['prev_count']}人({main_st['declined_rate']}%)下降，"
+            f"均变{main_st['avg_rank_change']:+.1f}名，跌线{main_st['drop_out_count']}人"
+        )
+    if high_st["prev_count"] and (high_st["drop_out_count"] > 0 or avg_drop_h >= warn_avg_thr):
+        parts.append(
+            f"上次{high_label} 均变{high_st['avg_rank_change']:+.1f}名，掉线{high_st['drop_out_count']}/{high_st['prev_count']}人"
+        )
+    # Merge drop subjects prioritizing main cohort, fallback to high cohort
+    top_subs = main_st["top_drop_subjects"] or high_st["top_drop_subjects"]
+    worst_students = main_st["worst_students"] or high_st["worst_students"]
+    return {
+        "class": cls_name,
+        "alert_level": alert_level,
+        "alert_label": alert_label,
+        "high": high_st,
+        "main": main_st,
+        "top_drop_subjects": top_subs,
+        "worst_students": worst_students,
+        "summary_text": "；".join(parts) if parts else "暂无匹配优生记录",
+        "_severity": rounded(severity, 2),
+    }
+
+
+def _elite_cohort_erosion(
+    curr_analysis: dict,
+    base_analysis: dict | None,
+    curr_ev_high: dict,
+    curr_ev_main: dict,
+    base_ev_high: dict | None,
+    base_ev_main: dict | None,
+    *,
+    high_label: str,
+    main_label: str,
+    shift_threshold: int,
+    base_name: str,
+) -> dict:
+    """Rank every class by how severely its previous-exam top-20%/top-40% students declined."""
+    if not base_analysis or not base_ev_high or not base_ev_main:
+        return {
+            "available": False,
+            "reason": "导入至少两场同年级含稳定学号或姓名的考试后，将自动排查优生普遍下滑班级。",
+            "compare_name": "",
+            "high_label": high_label,
+            "main_label": main_label,
+            "alert_count": 0,
+            "high_alert_count": 0,
+            "warn_alert_count": 0,
+            "classes": [],
+            "alert_classes": [],
+            "by_class": {},
+        }
+
+    base_by_id = {
+        s["id"]: s for s in base_analysis["students"]
+        if s.get("eligible") and s.get("identity_reliable") and s.get("rank") is not None
+    }
+    curr_active = [s for s in curr_analysis["students"] if s.get("eligible") and s.get("rank") is not None]
+    curr_n = len(curr_active)
+    common_subs = [sub for sub in curr_analysis["subjects"] if sub in base_analysis["subjects"]]
+    mod_thr = max(15, shift_threshold // 2) if shift_threshold >= 30 else max(3, shift_threshold // 2)
+    big_avg_thr = max(mod_thr, int(curr_n * 0.03))
+    warn_avg_thr = max(max(2, int(mod_thr * 0.6)), int(curr_n * 0.015))
+
+    matched_by_cls: dict[str, list[tuple[dict, dict]]] = {c: [] for c in curr_analysis["classes"]}
+    total_matched = 0
+    for cs in curr_active:
+        if not cs.get("identity_reliable"):
+            continue
+        ps = base_by_id.get(cs["id"])
+        if ps is not None:
+            matched_by_cls.setdefault(cs["class"], []).append((ps, cs))
+            total_matched += 1
+
+    if total_matched == 0:
+        return {
+            "available": False,
+            "reason": f"与「{base_name}」缺少稳定学号或姓名匹配，暂无法追踪上次优生退步班级。",
+            "compare_name": base_name,
+            "high_label": high_label,
+            "main_label": main_label,
+            "alert_count": 0,
+            "high_alert_count": 0,
+            "warn_alert_count": 0,
+            "classes": [],
+            "alert_classes": [],
+            "by_class": {},
+        }
+
+    rows = []
+    for cls_name in curr_analysis["classes"]:
+        pairs = matched_by_cls.get(cls_name) or []
+        h_pairs = [(ps, cs) for ps, cs in pairs if ps["id"] in base_ev_high["elite_ids"]]
+        m_pairs = [(ps, cs) for ps, cs in pairs if ps["id"] in base_ev_main["elite_ids"]]
+        high_st = _cohort_drop_stats(h_pairs, curr_ev_high["elite_ids"], mod_thr, common_subs)
+        main_st = _cohort_drop_stats(m_pairs, curr_ev_main["elite_ids"], mod_thr, common_subs)
+        rows.append(
+            _eval_class_elite_erosion(
+                cls_name, high_st, main_st,
+                high_label=high_label, main_label=main_label,
+                big_avg_thr=big_avg_thr, warn_avg_thr=warn_avg_thr,
+            )
+        )
+
+    order_map = {"high": 0, "warn": 1, "neutral": 2, "good": 3}
+    rows.sort(
+        key=lambda x: (
+            order_map.get(x["alert_level"], 2),
+            -x["_severity"],
+            x["main"]["avg_rank_change"] if x["main"]["avg_rank_change"] is not None else 0.0,
+            class_sort_key(x["class"]),
+        )
+    )
+    for r in rows:
+        r.pop("_severity", None)
+    alert_classes = [r for r in rows if r["alert_level"] in ("high", "warn")]
+    return {
+        "available": True,
+        "reason": "",
+        "compare_name": base_name,
+        "high_label": high_label,
+        "main_label": main_label,
+        "alert_count": len(alert_classes),
+        "high_alert_count": sum(1 for r in rows if r["alert_level"] == "high"),
+        "warn_alert_count": sum(1 for r in rows if r["alert_level"] == "warn"),
+        "classes": rows,
+        "alert_classes": alert_classes,
+        "by_class": {r["class"]: r for r in rows},
+    }
+
+
+def _queue_deltas(c: _ClassContext, base_analysis: dict, base_ev_main: dict, elite_erosion: dict | None = None) -> dict[str, dict]:
     """Per-class main-line rate and mean-diff change versus the baseline exam for the left class queue."""
     curr_ev_main = c.curr_ev_main
     curr_grade_mean = c.curr_analysis["summary"].get("mean")
@@ -963,12 +1227,18 @@ def _queue_deltas(c: _ClassContext, base_analysis: dict, base_ev_main: dict) -> 
             trend = "down"
         else:
             trend = "flat"
+        ee_cls = ((elite_erosion or {}).get("by_class") or {}).get(cls_name) or {}
         deltas[cls_name] = {
             "main_rate": c_rate,
             "prev_main_rate": b_rate,
             "delta_main_rate": d_rate,
             "delta_mean_diff": d_md,
             "trend": trend,
+            "elite_alert": ee_cls.get("alert_level", "neutral"),
+            "elite_main_avg_gain": (ee_cls.get("main") or {}).get("avg_rank_change"),
+            "elite_main_declined_rate": (ee_cls.get("main") or {}).get("declined_rate"),
+            "elite_main_drop_out": (ee_cls.get("main") or {}).get("drop_out_count"),
+            "elite_summary": ee_cls.get("summary_text", ""),
         }
     return deltas
 
@@ -996,7 +1266,13 @@ def _vs_prev_summary(
         }
 
     curr_tl = c.curr_tl
-    _, base_ev_main, _ = c.evals_by_exam[base_info["id"]]
+    base_ev_high, base_ev_main, _ = c.evals_by_exam[base_info["id"]]
+    elite_erosion = _elite_cohort_erosion(
+        c.curr_analysis, base_analysis,
+        c.curr_ev_high, c.curr_ev_main, base_ev_high, base_ev_main,
+        high_label=f"前{c.high_pct_label}", main_label=f"前{c.main_pct_label}",
+        shift_threshold=c.shift_threshold, base_name=base_info["name"],
+    )
     cls_rank_curr, cls_rank_total = _class_rank_in_grade(c.curr_analysis, c.cls)
     cls_rank_prev, _ = _class_rank_in_grade(base_analysis, c.cls)
     cls_rank_gain = (cls_rank_prev - cls_rank_curr) if (cls_rank_curr is not None and cls_rank_prev is not None) else None
@@ -1140,7 +1416,9 @@ def _vs_prev_summary(
         "subject_changes": subject_changes,
         "rising_subjects": rising_subs,
         "falling_subjects": falling_subs,
-        "queue_deltas": _queue_deltas(c, base_analysis, base_ev_main),
+        "elite_erosion": elite_erosion,
+        "current_elite_cohort": (elite_erosion.get("by_class") or {}).get(c.cls),
+        "queue_deltas": _queue_deltas(c, base_analysis, base_ev_main, elite_erosion),
     }
 
 
@@ -2328,6 +2606,14 @@ def build_grade_brief(grade_exams: list[tuple[dict, dict]]) -> dict | None:
         "top_class_count": top_border_cls[1] if top_border_cls else 0,
     }
 
+    elite_erosion = _elite_cohort_erosion(
+        curr_ana, prev_ana,
+        curr_high, curr_main, prev_high, prev_main,
+        high_label=f"前{high_pct}", main_label=f"前{main_pct}",
+        shift_threshold=int(rules.get("shift_threshold") or 50),
+        base_name=prev_info["name"] if prev_info else "",
+    )
+
     return {
         "exam_id": curr_info["id"],
         "exam_name": curr_info["name"],
@@ -2336,4 +2622,5 @@ def build_grade_brief(grade_exams: list[tuple[dict, dict]]) -> dict | None:
         "class_mover": class_mover,
         "subject_alert": subject_alert,
         "borderline_focus": borderline_focus,
+        "elite_erosion": elite_erosion,
     }

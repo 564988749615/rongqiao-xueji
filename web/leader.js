@@ -87,6 +87,7 @@
     briefDivergeMode: 'main',
     overviewGrade: '',
     overviewHeatmapAll: false,
+    overviewEliteAll: false,
     abcExportMode: saved.abcExportMode || 'six',
     promptOpts: { scenario: 'meeting', anonStudents: true, anonTeachers: false, includeLists: true },
     studentPromptOpts: { scenario: 'talk', anonStudent: true },
@@ -529,6 +530,86 @@
     </div>`;
   }
 
+  function fmtCohortCell(st) {
+    if (!st || !st.prev_count) return '<span class="muted">上次 0 人</span>';
+    const avg = st.avg_rank_change;
+    const avgCls = avg == null || avg === 0 ? 'muted' : avg > 0 ? 'delta-positive' : 'delta-negative';
+    const avgText =
+      avg == null ? '—' : avg > 0 ? `均进 +${n(avg, 1)}名` : avg < 0 ? `均退 ${n(Math.abs(avg), 1)}名` : '均持平';
+    const dropCls = (st.drop_out_rate || 0) >= 30 ? 'delta-negative' : 'muted';
+    return `<div class="elite-cohort-cell">
+      <div><strong>${n(st.declined_count, 0)}/${n(st.prev_count, 0)}人下降</strong> <small class="${(st.declined_rate || 0) >= 60 ? 'delta-negative' : 'muted'}">(${n(st.declined_rate, 0)}%)</small></div>
+      <div class="small-text"><span class="${avgCls}">${avgText}</span> · <span class="${dropCls}">掉线 ${n(st.drop_out_count, 0)}人</span></div>
+    </div>`;
+  }
+
+  function buildOverviewEliteErosionHTML(g) {
+    const ee = g.grade_brief?.elite_erosion;
+    if (!ee || !ee.available) return '';
+    const allRows = ee.classes || [];
+    const alerts = ee.alert_classes || [];
+    const showAll = S.overviewEliteAll || !alerts.length;
+    const shown = showAll ? allRows : alerts;
+    const badgeFor = lv =>
+      lv === 'high'
+        ? '<span class="badge danger">优生普遍下滑</span>'
+        : lv === 'warn'
+          ? '<span class="badge warning">优生偏弱关注</span>'
+          : lv === 'good'
+            ? '<span class="badge success">优生稳步抬升</span>'
+            : '<span class="badge">总体平稳</span>';
+
+    const bodyHTML =
+      !alerts.length && !S.overviewEliteAll
+        ? `<div class="vs-prev-ok">对比「${e(ee.compare_name)}」，全年级各班上次${e(ee.high_label)}/${e(ee.main_label)}优生群体均未触发普遍下滑预警。</div>`
+        : `<div class="table-wrap"><table>
+          <thead><tr>
+            <th>预警级别</th>
+            <th>班级</th>
+            <th>上次${e(ee.high_label)}优生本次表现</th>
+            <th>上次${e(ee.main_label)}优生本次表现</th>
+            <th>主要拖累学科</th>
+            <th>典型退步优生</th>
+            <th></th>
+          </tr></thead>
+          <tbody>${shown
+            .map(c => {
+              const subs =
+                (c.top_drop_subjects || [])
+                  .map(s => `<span class="warn-sub-drop">${e(s.subject)}(${s.count}人)</span>`)
+                  .join(' ') || '<span class="muted">—</span>';
+              const stus =
+                (c.worst_students || [])
+                  .slice(0, 3)
+                  .map(s => `${e(s.name)}(↓${n(s.rank_drop, 0)})`)
+                  .join('、') || '—';
+              return `<tr data-action="brief-jump" data-id="${e(g.exam.id)}" data-class="${e(c.class)}" data-section="overview">
+                <td>${badgeFor(c.alert_level)}</td>
+                <td><strong>${e(c.class)}班</strong></td>
+                <td>${fmtCohortCell(c.high)}</td>
+                <td>${fmtCohortCell(c.main)}</td>
+                <td>${subs}</td>
+                <td class="small-text">${stus}</td>
+                <td class="table-action">班情 →</td>
+              </tr>`;
+            })
+            .join('')}</tbody>
+        </table></div>`;
+
+    return `<section class="brief-block">
+      <div class="brief-block-head">
+        <div>
+          <h3>上次${e(ee.high_label)} / ${e(ee.main_label)}优生普遍下滑班级排查 ${ee.high_alert_count ? `<span class="badge danger">重点预警 ${ee.high_alert_count} 班</span>` : ''} ${ee.warn_alert_count ? `<span class="badge warning">关注 ${ee.warn_alert_count} 班</span>` : ''}</h3>
+          <p>对比「${e(ee.compare_name)}」，追踪各班原优生群体的下降比例、平均名次退步与掉线人数，避免净人数掩盖优生流失</p>
+        </div>
+        <div class="panel-heading-actions">
+          ${alerts.length && allRows.length > alerts.length ? `<button type="button" class="text-button" data-action="overview-toggle-elite">${S.overviewEliteAll ? `仅看预警 ${alerts.length} 班` : `展开全年级 ${allRows.length} 班`}</button>` : ''}
+        </div>
+      </div>
+      ${bodyHTML}
+    </section>`;
+  }
+
   function renderOverview() {
     const data = S.school;
     if (!data?.grades?.length) {
@@ -561,6 +642,11 @@
     const headline = headlineParts.join('；') || `${g.grade} · ${g.exam.name} 最新学业盘面已就绪`;
 
     const subNotes = [];
+    const ee = b.elite_erosion;
+    const worstElite = ee?.available && ee.alert_classes?.length ? ee.alert_classes[0] : null;
+    if (worstElite) {
+      subNotes.push(`优生退步预警：${worstElite.class}班（${worstElite.summary_text}）`);
+    }
     if (sa?.weak_class_count)
       subNotes.push(
         `${sa.subject}有 ${sa.weak_class_count} 个班明显低于年级均分（${sa.weak_classes.map(c => c + '班').join('、')}）`
@@ -592,6 +678,7 @@
           <div class="spotlight-links">
             ${best ? `<button type="button" class="spotlight-link" data-action="brief-jump" data-id="${e(g.exam.id)}" data-class="${e(best.class)}" data-section="overview">看 ${e(best.class)}班 班情 →</button>` : ''}
             ${lag ? `<button type="button" class="spotlight-link" data-action="brief-jump" data-id="${e(g.exam.id)}" data-class="${e(lag.class)}" data-section="overview">看 ${e(lag.class)}班 班情 →</button>` : ''}
+            ${worstElite ? `<button type="button" class="spotlight-link" data-action="brief-jump" data-id="${e(g.exam.id)}" data-class="${e(worstElite.class)}" data-section="overview">查 ${e(worstElite.class)}班 优生下滑 →</button>` : ''}
             ${sa ? `<button type="button" class="spotlight-link" data-action="open-subject" data-id="${e(g.exam.id)}" data-subject="${e(sa.subject)}">会诊${e(sa.subject)}各班 →</button>` : ''}
             ${bf?.top_class ? `<button type="button" class="spotlight-link" data-action="brief-jump" data-id="${e(g.exam.id)}" data-class="${e(bf.top_class)}" data-section="students">查 ${e(bf.top_class)}班 临界名单 →</button>` : ''}
           </div>
@@ -628,6 +715,8 @@
         ${buildOverviewHeatmapHTML(g)}
         ${buildOverviewCapsulesHTML(g)}
       </section>
+
+      ${buildOverviewEliteErosionHTML(g)}
 
       <section class="brief-block">
         <div class="brief-block-head">
@@ -2772,6 +2861,10 @@
     },
     'overview-toggle-heatmap': async target => {
       S.overviewHeatmapAll = !S.overviewHeatmapAll;
+      return renderOverview();
+    },
+    'overview-toggle-elite': async () => {
+      S.overviewEliteAll = !S.overviewEliteAll;
       return renderOverview();
     },
     'trend-scale': async target => {

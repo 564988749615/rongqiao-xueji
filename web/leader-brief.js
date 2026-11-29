@@ -295,8 +295,12 @@
       })
       .join('');
     const flow = brief.flow;
+    const curEe = brief.vs_prev?.current_elite_cohort;
+    const eeNote = curEe?.main?.prev_count
+      ? ` ｜ <b>原${mL}优生走势：</b>${curEe.main.declined_count}/${curEe.main.prev_count}人(${n(curEe.main.declined_rate, 0)}%)下降，均变 ${signed(curEe.main.avg_rank_change, 1, '名')}`
+      : '';
     const flowLine = flow.available
-      ? `较上次（${e(flow.prev_exam_name)}，跨次匹配 ${flow.matched_count} 人）：<b>${hL}保尖率 ${pctText(flow.high_keep_rate)}</b>（稳住 ${flow.high_keep}/${flow.high_prev} · 掉出 ${flow.high_drop_count} · 冲尖 +${flow.high_rise_count}）｜ <b>${mL}守线率 ${pctText(flow.main_keep_rate)}</b>（稳住 ${flow.main_keep}/${flow.main_prev} · 跌出 ${flow.main_drop_count} · 突围 +${flow.main_rise_count}）`
+      ? `较上次（${e(flow.prev_exam_name)}，跨次匹配 ${flow.matched_count} 人）：<b>${hL}保尖率 ${pctText(flow.high_keep_rate)}</b>（稳住 ${flow.high_keep}/${flow.high_prev} · 掉出 ${flow.high_drop_count} · 冲尖 +${flow.high_rise_count}）｜ <b>${mL}守线率 ${pctText(flow.main_keep_rate)}</b>（稳住 ${flow.main_keep}/${flow.main_prev} · 跌出 ${flow.main_drop_count} · 突围 +${flow.main_rise_count}）${eeNote}`
       : e(flow.reason);
     const borderline = (list, k) =>
       (list || [])
@@ -578,29 +582,40 @@
         const qd = qDeltas[cls];
         const dRate = qd?.delta_main_rate;
         const isAlert =
+          qd?.elite_alert === 'high' ||
           qd?.trend === 'down' ||
           (rate != null && rate < targetPct - 8) ||
           (mean != null && gradeMean != null && mean < gradeMean - 15);
-        const isLead = qd?.trend === 'up' || (rate != null && rate >= targetPct + 12);
+        const isLead = qd?.elite_alert !== 'high' && (qd?.trend === 'up' || (rate != null && rate >= targetPct + 12));
         const active = cls === m.class;
         const barPct = rate != null ? Math.max(4, Math.min(100, rate)) : 0;
         const dotCls = isAlert ? 'is-warn' : isLead ? 'is-lead' : '';
         const dotTitle =
-          qd?.trend === 'down'
-            ? '较上次下滑需关注'
-            : qd?.trend === 'up'
-              ? '较上次明显进步'
-              : isAlert
-                ? '达标偏低需关注'
-                : isLead
-                  ? '达标领先'
-                  : '达标常规';
+          qd?.elite_alert === 'high'
+            ? `优生普遍下滑 · ${qd.elite_summary || ''}`
+            : qd?.elite_alert === 'warn'
+              ? `优生偏弱关注 · ${qd.elite_summary || ''}`
+              : qd?.trend === 'down'
+                ? '较上次下滑需关注'
+                : qd?.trend === 'up'
+                  ? '较上次明显进步'
+                  : isAlert
+                    ? '达标偏低需关注'
+                    : isLead
+                      ? '达标领先'
+                      : '达标常规';
         const deltaHtml =
           dRate != null
             ? `<span class="bq-delta ${dRate > 0 ? 'delta-positive' : dRate < 0 ? 'delta-negative' : 'muted'}">${signed(dRate, 1)}%</span>`
             : '';
-        return `<button type="button" class="bq-item${active ? ' is-active' : ''}" data-action="brief-select-class" data-class="${e(cls)}" aria-current="${active ? 'true' : 'false'}" title="${e(cls)}班 · ${dotTitle}">
-        <div class="bq-row"><strong>${e(cls)}班</strong><span class="bq-meta"><span class="bq-rate">${rate != null ? `${fix(rate, 1)}%` : '—'}</span>${deltaHtml}<i class="bq-dot ${dotCls}" aria-hidden="true"></i></span></div>
+        const eliteFlag =
+          qd?.elite_alert === 'high'
+            ? '<span class="bq-elite-flag is-high">优生↓</span>'
+            : qd?.elite_alert === 'warn'
+              ? '<span class="bq-elite-flag is-warn">优生弱</span>'
+              : '';
+        return `<button type="button" class="bq-item${active ? ' is-active' : ''}" data-action="brief-select-class" data-class="${e(cls)}" aria-current="${active ? 'true' : 'false'}" title="${e(cls)}班 · ${e(dotTitle)}">
+        <div class="bq-row"><strong>${e(cls)}班${eliteFlag}</strong><span class="bq-meta"><span class="bq-rate">${rate != null ? `${fix(rate, 1)}%` : '—'}</span>${deltaHtml}<i class="bq-dot ${dotCls}" aria-hidden="true"></i></span></div>
         <div class="bq-bar"><span style="width:${barPct}%"></span></div>
       </button>`;
       })
@@ -615,6 +630,32 @@
     if (val == null || val === 0) return 'muted';
     const good = invert ? val < 0 : val > 0;
     return good ? 'delta-positive' : 'delta-negative';
+  }
+
+  function buildEliteAlertBannerHTML(brief) {
+    const ee = brief.vs_prev?.elite_erosion;
+    const alerts = ee?.available ? ee.alert_classes || [] : [];
+    if (!alerts.length) return '';
+    const currCls = brief.meta.class;
+    const chips = alerts
+      .map(c => {
+        const ms = c.main || {};
+        const hs = c.high || {};
+        const pick = ms.prev_count >= 3 ? [ee.main_label, ms] : [ee.high_label, hs];
+        const [lbl, st] = pick;
+        const avg = st.avg_rank_change;
+        const avgStr = avg != null && avg < 0 ? `均退${n(Math.abs(avg), 1)}名` : `掉线${n(st.drop_out_count, 0)}人`;
+        const isCurr = c.class === currCls;
+        return `<button type="button" class="elite-cls-chip is-${e(c.alert_level)}${isCurr ? ' is-current' : ''}" data-action="brief-select-class" data-class="${e(c.class)}" title="${e(c.summary_text)}"><strong>${e(c.class)}班</strong><span>上次${e(lbl)} ${n(st.declined_rate, 0)}%降 · ${avgStr}</span></button>`;
+      })
+      .join('');
+    return `<div class="elite-alert-bar" role="region" aria-label="全年级优生普遍下滑预警班">
+      <div class="elite-alert-head">
+        <strong>全年级优生普遍下滑预警（对比「${e(ee.compare_name)}」· 上次${e(ee.high_label)}/${e(ee.main_label)}）</strong>
+        <small>点击班号直达该班诊断</small>
+      </div>
+      <div class="elite-alert-chips">${chips}</div>
+    </div>`;
   }
 
   function buildVsPrevHTML(brief) {
@@ -1014,10 +1055,18 @@
       mPct = Math.round(m.main_ratio * 100);
 
     const flow = brief.flow;
+    const curEe = brief.vs_prev?.current_elite_cohort;
+    const cohortLine = st => {
+      if (!st || !st.prev_count) return '';
+      const avg = st.avg_rank_change;
+      const avgStr =
+        avg == null ? '' : avg > 0 ? `均进 +${n(avg, 1)}名` : avg < 0 ? `均退 ${n(Math.abs(avg), 1)}名` : '均持平';
+      return `<small class="${avg != null && avg < 0 ? 'delta-negative' : 'muted'}">原优生 ${st.declined_count}/${st.prev_count}人(${n(st.declined_rate, 0)}%)下降${avgStr ? ` · ${avgStr}` : ''}</small>`;
+    };
     const flowHTML = flow.available
       ? `<div class="brief-flow-strip">
-      <div class="flow-metric"><span>${e(h.high.label)}保尖率</span><strong>${pctText(flow.high_keep_rate)}</strong><small>稳住 ${flow.high_keep}/${flow.high_prev} · 掉出 ${flow.high_drop_count} · 冲尖 +${flow.high_rise_count}</small></div>
-      <div class="flow-metric"><span>${e(h.main.label)}守线率</span><strong>${pctText(flow.main_keep_rate)}</strong><small>稳住 ${flow.main_keep}/${flow.main_prev} · 跌出 ${flow.main_drop_count} · 突围 +${flow.main_rise_count}</small></div>
+      <div class="flow-metric"><span>${e(h.high.label)}保尖率</span><strong>${pctText(flow.high_keep_rate)}</strong><small>稳住 ${flow.high_keep}/${flow.high_prev} · 掉出 ${flow.high_drop_count} · 冲尖 +${flow.high_rise_count}</small>${cohortLine(curEe?.high)}</div>
+      <div class="flow-metric"><span>${e(h.main.label)}守线率</span><strong>${pctText(flow.main_keep_rate)}</strong><small>稳住 ${flow.main_keep}/${flow.main_prev} · 跌出 ${flow.main_drop_count} · 突围 +${flow.main_rise_count}</small>${cohortLine(curEe?.main)}</div>
     </div><p class="table-note">较上一场考试（${e(flow.prev_exam_name)}），跨次匹配 ${flow.matched_count} 名学生。</p>`
       : `<p class="muted" style="margin:6px 0 0">${e(flow.reason)}</p>`;
 
@@ -1045,6 +1094,8 @@
     const warnTotal = brief.student_warnings?.available ? brief.student_warnings.total || 0 : 0;
 
     const overviewHTML = `
+      ${buildEliteAlertBannerHTML(brief)}
+
       ${buildVsPrevHTML(brief)}
 
       ${buildTotalTiersHTML(brief)}
