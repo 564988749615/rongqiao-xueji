@@ -1,6 +1,6 @@
 # 架构治理进度与任务池
 
-分支：`refactor/entropy-reduction`（隔离 worktree）。每批改进独立 commit。
+分支：`refactor/entropy-reduction`（隔离 worktree）。每批改进独立 commit。2026-11-29 经用户确认快进合并到本地 `main`（未推送）；合并后在真实数据库副本上验证全部主要接口。设计分支暂不处理，选定设计后再变基到新结构（先 `npx prettier@3 --write web/*.js`）。
 
 ## 验证方式
 
