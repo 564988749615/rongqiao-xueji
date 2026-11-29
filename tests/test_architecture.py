@@ -201,19 +201,14 @@ class FrontendRules(unittest.TestCase):
         css = (ROOT / 'web' / 'common.css').read_text(encoding='utf-8')
         return dict(re.findall(r'(--[\w-]+)\s*:\s*([^;]+);', ''.join(re.findall(r':root\s*\{([^}]*)\}', css))))
 
-    def test_css_uses_tokens_for_token_colours(self):
+    def test_css_colours_only_in_tokens(self):
+        # ADR-016/023: every colour in page CSS is a design token from common.css :root.
         import re
-        by_value = {}
-        for name, value in self._tokens().items():
-            by_value.setdefault(value.strip().lower(), []).append(name)
         found = []
         for path in sorted((ROOT / 'web').glob('*.css')):
             body = re.sub(r':root\s*\{[^}]*\}', '', path.read_text(encoding='utf-8'))
-            for hexv in re.findall(r'#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b', body):
-                full = hexv.lower() if len(hexv) == 7 else '#' + ''.join(c * 2 for c in hexv[1:].lower())
-                if full in by_value:
-                    found.append(f'{path.name}: {hexv} -> {by_value[full]}')
-        self.assertEqual(found, [], 'Use the design token from common.css (DESIGN.md: 跨页一律引用变量).')
+            found += [f'{path.name}: {h}' for h in re.findall(r'#[0-9a-fA-F]{3,8}\b|rgba?\(\s*\d', body)]
+        self.assertEqual(found, [], 'Add or reuse a token in common.css instead of a literal colour.')
 
     def test_every_design_token_is_used(self):
         sources = ''.join(p.read_text(encoding='utf-8') for ext in ('*.css', '*.js', '*.html') for p in (ROOT / 'web').glob(ext))

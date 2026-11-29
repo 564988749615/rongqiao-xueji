@@ -262,3 +262,17 @@ API 回放与改前逐字一致。
 
 **防回归**：`FrontendRules.test_student_card_markup_has_one_renderer`；`tests/test_browser_zip.py`（Python `zipfile` 读回、CRC 校验）；
 `test_p0_upgrades`（每个文件只含本人数据、隐藏分数模式无分数）；`leader-smoke-check`（真实浏览器下载 ZIP）。
+
+## ADR-023 页面颜色全部令牌化（已采纳，用户确认）
+
+**决策**（用户确认“现在就全部变量化”）：页面 CSS 中余下 44 个一次性颜色全部提升为 `common.css` 语义令牌，按用途分组：
+等级档位（`--tier-*`）、热力矩阵（`--heat-*`）、图表条形（`--bar-*`、`--diverge-*`）、状态圆点（`--dot-*`、`--sig-*`）、
+导航与分段控件、专用表面。半透明用色改为基色通道令牌 + 就地透明度：`rgb(var(--ink-inverse-rgb) / 0.14)`（白色叠层、遮罩、阴影）。
+渐变遮罩里的 `#000` 是透明度蒙版而非设计色，改为关键字 `black`。数值全部保持不变；两组近似值（中性圆点、警示圆点）按要求只令牌化、未合并。
+页面内联样式改用令牌（`leader.js` 图例 2 处）。
+
+**范围说明**：打印窗口与家长离线文件是不加载 common.css 的独立文档（ADR-016），其 `<style>` 与 SVG 用色保持字面值。
+
+**验证**：7 个页面 3,936 个元素的计算颜色、背景、边框、阴影与原 CSS 逐一比对，0 处差异。
+
+**防回归**：`FrontendRules.test_css_colours_only_in_tokens`（页面 CSS 在 `:root` 之外不得出现任何颜色字面量）、`test_every_design_token_is_used`。

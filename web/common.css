@@ -57,10 +57,72 @@
 
   color-scheme: light;
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+
+  /* 等级档位（六级分布条与徽标） */
+  --tier-a1: #2f7056;
+  --tier-a2: #549679;
+  --tier-b2: #9b83d1;
+  --tier-c1: #c4884d;
+  --tier-c2: #c25959;
+  --tier-a1-bg: #e3f3eb;
+  --tier-a1-ink: #1f5c43;
+  --tier-a2-bg: #edf7f2;
+  --tier-b2-bg: #f3effb;
+  --tier-b2-ink: #5c468f;
+
+  /* 热力矩阵色阶 */
+  --heat-1: #f2f3f7;
+  --heat-2: #e6e8f0;
+  --heat-3: #d5d9e6;
+  --heat-lead: #eae9fa;
+  --heat-low: #fdf1f4;
+  --heat-low-edge: #e4a8b7;
+  --heat-low-ink: #9f2c46;
+
+  /* 图表条形 */
+  --bar-track: #eceef3;
+  --bar-track-strong: #e1e4ec;
+  --bar-peak: #736fe4;
+  --bar-peak-deep: #625dd4;
+  --bar-fill: #b9becd;
+  --bar-fill-muted: #dfe2ea;
+  --bar-neutral: #c5c9d8;
+  --diverge-axis: #c5c8d8;
+  --diverge-neg: #9da4b8;
+  --diverge-severe: #cf5c74;
+
+  /* 状态圆点 */
+  --dot-neutral: #cfd2df;
+  --dot-warn: #e09132;
+  --dot-lead: #2c8a66;
+  --sig-neutral: #c5c8d6;
+  --sig-warn: #d9822b;
+
+  /* 导航与分段控件 */
+  --nav-hover: #efeff4;
+  --nav-active: #ececf5;
+  --seg-track: #f1f2f7;
+  --kpi-divider: #e1e3ee;
+
+  /* 专用表面与强调 */
+  --tpl-group-row: #e3dbf4;
+  --prompt-surface: #fafafd;
+  --zebra-faint: #fcfcfd;
+  --staging-highlight: #ffd180;
+  --spotlight-link: #e2e0ff;
+  --edited-marker: #d97706;
+  --placeholder: #5f6378;
+
+  /* 半透明用色的基色通道：rgb(var(--x-rgb) / 透明度) */
+  --ink-rgb: 24 26 38;
+  --ink-inverse-rgb: 255 255 255;
+  --primary-rgb: 111 78 184;
+  --scrim-rgb: 24 18 40;
+  --shadow-deep-rgb: 30 27 46;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-::placeholder { color: #5f6378; opacity: 1; }
+::placeholder { color: var(--placeholder); opacity: 1; }
 body {
   margin: 0;
   background: var(--bg);
@@ -253,7 +315,7 @@ th[scope=col] { position: sticky; top: 0; z-index: 1; }
 
 /* 弹窗与品牌标志 */
 .overlay {
-  position: fixed; inset: 0; background: rgba(24, 18, 40, 0.42);
+  position: fixed; inset: 0; background: rgb(var(--scrim-rgb) / 0.42);
   z-index: 100; display: flex; justify-content: center; align-items: center; padding: 20px;
 }
 .dialog {
@@ -261,7 +323,7 @@ th[scope=col] { position: sticky; top: 0; z-index: 1; }
   max-width: 960px; width: 100%; max-height: calc(100dvh - 40px);
   overflow: auto; box-shadow: var(--shadow-lg); padding: 24px;
 }
-.dialog::backdrop { background: rgba(24, 18, 40, 0.42); }
+.dialog::backdrop { background: rgb(var(--scrim-rgb) / 0.42); }
 
 .logo-mark {
   display: inline-flex; align-items: flex-end; justify-content: center; gap: 3px;

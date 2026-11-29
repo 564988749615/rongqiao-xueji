@@ -219,7 +219,7 @@
 .quick-table-container td { padding: 9px 14px; text-align: right; }
 .quick-table-container th:first-child, .quick-table-container td:first-child { text-align: left; padding-left: 18px; position: sticky; left: 0; background: var(--surface); z-index: 1; }
 .quick-table-container th:first-child { background: var(--surface-subtle); z-index: 3; }
-.quick-table-container tbody tr:nth-child(even) td:first-child { background: #fcfcfd; }
+.quick-table-container tbody tr:nth-child(even) td:first-child { background: var(--zebra-faint); }
 .quick-table-container tbody tr:hover td:first-child { background: var(--surface-tint); }
 .quick-table-container td.quick-text-cell, .quick-table-container th.quick-text-cell { text-align: left; white-space: normal; min-width: 120px; max-width: 420px; }
 .quick-table-container th.quick-long-cell, .quick-table-container td.quick-long-cell { min-width: 260px; max-width: 600px; }
@@ -284,7 +284,7 @@
 .quick-editable-cell:hover { background: var(--primary-soft) !important; }
 .quick-editable-cell.is-edited::after {
   content: ""; position: absolute; top: 0; right: 0;
-  border-style: solid; border-width: 0 7px 7px 0; border-color: transparent #d97706 transparent transparent;
+  border-style: solid; border-width: 0 7px 7px 0; border-color: transparent var(--edited-marker) transparent transparent;
 }
 .quick-inline-editor { display: inline-flex; align-items: center; gap: 3px; }
 .quick-inline-editor input { width: 58px; padding: 2px 4px; font-size: 12px; border: 1px solid var(--primary); border-radius: 3px; }
