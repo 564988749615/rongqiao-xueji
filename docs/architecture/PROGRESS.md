@@ -42,6 +42,7 @@ tests/check.sh --ui            # 另加 5 套浏览器验收（需本机 Chrome 
 | E23 | S3 调用无重试，单次瞬时错误即导致备份/自动同步失败 | s3_store.py | ✅ 批次 13 |
 | E24 | 日志格式不一、失败行无路径、后台同步失败不可见 | server.py | ✅ 批次 13 |
 | E25 | 5 个浏览器脚本各自硬编码 Playwright 路径（3 种回退写法） | tests/*.cjs | ✅ 批次 14 |
+| E26 | 口径参数表文件格式（导出封装 + 导入解包）在 quick.js 与 leader-rules.js 各实现一次，快速出表侧缺形状校验 | web | ✅ 批次 15 |
 | E14 | 浏览器验收脚本腐化（2/4 在 HEAD 失败；quick 脚本默认端口写死） | tests/*.cjs | ✅ 批次 5 |
 
 ## 任务池（按价值/风险排序）
@@ -163,3 +164,7 @@ tests/check.sh --ui            # 另加 5 套浏览器验收（需本机 Chrome 
 ### 批次 14 · 状态所有权与配置清单
 - 盘点浏览器持久化键（每键单一所有者）与环境变量，写入 ARCHITECTURE.md；发现满分双持久化记为 P-5。
 - `tests/playwright.cjs` 统一 Playwright 解析，5 个脚本改为引用。
+
+### 批次 15 · 口径参数表文件格式归一
+- `Z.downloadRulesFile` / `Z.readRulesFile` 为唯一实现；命名空间标识（存储键、文件格式 id）单一所有者由架构测试检查（该检查首次运行即发现此重复）。
+- 契约 5 例；leader 冒烟脚本新增导出→导入往返（HEAD 与本分支均通过）。

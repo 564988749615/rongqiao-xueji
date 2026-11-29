@@ -176,14 +176,15 @@ class FrontendRules(unittest.TestCase):
                 found.append(f'{path.name}:{line} const {match.group(1)}')
         self.assertEqual(found, [], 'Bind from Z instead, e.g. `const { signed, pct } = Z;`')
 
-    def test_each_storage_key_has_one_owner(self):
+    def test_each_namespaced_key_has_one_owner(self):
+        # Storage keys and file-format ids ('zhixu-…', 'rongqiao-…') each belong to one module.
         import re
         owners = {}
         for path in sorted((ROOT / 'web').glob('*.js')):
             for key in re.findall(r"['\"]((?:zhixu|rongqiao)[-.][\w.-]+)['\"]", path.read_text(encoding='utf-8')):
                 owners.setdefault(key, set()).add(path.name)
         shared = {k: sorted(v) for k, v in owners.items() if len(v) > 1}
-        self.assertEqual(shared, {}, 'A browser storage key must be read/written by a single module.')
+        self.assertEqual(shared, {}, 'A storage key / file format id must be owned by a single module.')
         self.assertTrue(owners, 'storage key scan found nothing; update the pattern')
 
     def test_playwright_resolved_in_one_place(self):

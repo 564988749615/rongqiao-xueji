@@ -56,6 +56,7 @@ HTTP 适配层   server.py        路由表 @route、请求解码 read_upload、
 | 成绩更正与数据版本号 | `score_edits.py` + `store.refresh_edit_count` | |
 | 学期推断 | `workbook.infer_term_from_name` | 前端 `leader.js` 镜像由契约测试钉住（ADR-005） |
 | 前端格式化与请求 | `web/common.js`（`window.Z`） | |
+| 口径参数表文件格式 `rongqiao-rules` v1 | `Z.downloadRulesFile` / `Z.readRulesFile` | 用户可下载的文件，需保持兼容 |
 | 设计变量 | `web/common.css` | 见 DESIGN.md |
 
 ## 状态所有权

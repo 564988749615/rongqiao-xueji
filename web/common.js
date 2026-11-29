@@ -158,6 +158,19 @@
     node.textContent=text;node.classList.toggle('is-error',error);node.hidden=false;clearTimeout(timer);timer=setTimeout(()=>node.hidden=true,error?10000:4500);
   }
   const paths={upload:'<path d="M12 16V3m-5 5 5-5 5 5M4 15v6h16v-6"/>',download:'<path d="M12 3v13m-5-5 5 5 5-5M4 17v4h16v-4"/>',grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',school:'<path d="m3 10 9-6 9 6v11H3Zm6 11v-7h6v7M6 11v4m12-4v4"/>',chart:'<path d="M4 3v17h17M8 15v-4m5 4V6m5 9v-7"/>',users:'<circle cx="9" cy="8" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 4v3"/>',file:'<path d="M14 3H5v18h14V8Zm0 0v5h5M8 12h8m-8 4h6"/>',settings:'<path d="M4 7h16M4 17h16M8 4v6m8 4v6"/>',search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',arrow:'<path d="M4 12h16m-6-6 6 6-6 6"/>',check:'<path d="m5 12 4 4L19 6"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>',print:'<path d="M7 8V3h10v5M7 17H3V8h18v9h-4M7 14h10v7H7Z"/>',copy:'<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V3H3v13h5"/>',database:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 4 16 4 16 0V5M4 12v7c0 4 16 4 16 0v-7"/>',present:'<path d="M3 3h18v13H3ZM12 16v5m-4 0h8"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',book:'<path d="M3 4c4-1 6-1 9 1 3-2 5-2 9-1v16c-4-1-6-1-9 1-3-2-5-2-9-1Zm9 1v16"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-11v1"/>'};
+  // 口径参数表 file format (format 'rongqiao-rules', version 1); shared by quick and leader pages.
+  const RULES_FILE_FORMAT='rongqiao-rules';
+  function downloadRulesFile(rules){
+    const payload={format:RULES_FILE_FORMAT,version:1,exported_at:new Date().toISOString(),rules};
+    downloadBlob(new Blob([JSON.stringify(payload,null,2)],{type:'application/json;charset=utf-8'}),'融侨学迹_口径参数表.json');
+  }
+  async function readRulesFile(file){
+    let parsed;
+    try{parsed=JSON.parse(await file.text());}catch(_){throw new Error('参数表不是有效的 JSON 文件。');}
+    const rules=parsed&&typeof parsed.rules==='object'&&parsed.rules?parsed.rules:parsed; // bare rules objects are accepted too
+    if(!rules||typeof rules!=='object'||Array.isArray(rules))throw new Error('参数表格式无效。');
+    return rules;
+  }
   const FULL_MARK_KEY='rongqiao.fullmarks.template.v1';
   const fullMarkPresets=[
     {id:'cq-mid',label:'重庆中考参考',marks:{语文:150,数学:150,英语:150,物理:80,化学:70,政治:50,历史:50,体育:50}},
@@ -193,5 +206,5 @@
     });
   }
   const icons=name=>`<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${paths[name]||paths.file}</svg>`;
-  window.Z={api,upload,escape,num,signed,pct,fixed,versionLabel,option,btn,tableHTML,copyTable,downloadTable,printTables,downloadWorkbook,notice,icons,downloadBlob,fullMarkPresets,getFullMarkTemplate,setFullMarkTemplate,bindShutdown};
+  window.Z={api,upload,escape,num,signed,pct,fixed,versionLabel,option,btn,tableHTML,copyTable,downloadTable,printTables,downloadWorkbook,notice,icons,downloadBlob,fullMarkPresets,getFullMarkTemplate,setFullMarkTemplate,downloadRulesFile,readRulesFile,bindShutdown};
 })();

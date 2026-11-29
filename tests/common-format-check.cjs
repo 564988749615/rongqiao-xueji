@@ -23,4 +23,13 @@ const cases = [
   [Z.versionLabel({}), '数据版本 v1 · 原始导入'],
 ];
 cases.forEach(([actual, expected], i) => assert.equal(actual, expected, `case ${i}`));
-console.log(`common formatters: ${cases.length} cases passed`);
+
+(async () => {
+  const file = text => ({ text: async () => text });
+  assert.deepEqual(await Z.readRulesFile(file('{"format":"rongqiao-rules","version":1,"rules":{"cutoff_ratio":0.3}}')), { cutoff_ratio: 0.3 });
+  assert.deepEqual(await Z.readRulesFile(file('{"cutoff_ratio":0.25}')), { cutoff_ratio: 0.25 });
+  await assert.rejects(Z.readRulesFile(file('{oops')), /不是有效的 JSON/);
+  await assert.rejects(Z.readRulesFile(file('[1,2]')), /格式无效/);
+  await assert.rejects(Z.readRulesFile(file('null')), /格式无效/);
+  console.log(`common formatters: ${cases.length} cases passed; rules file reader: 5 cases passed`);
+})().catch(err => { console.error(err); process.exit(1); });

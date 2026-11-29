@@ -74,6 +74,18 @@ const exam2 = [header, '01,S1,甲,95,82,71,66', '01,S2,乙,58,80,79,40', '02,S3,
         console.log(`PASS brief actions ×${actions.length - skipped.length}: ${actions.filter(a => !skipped.includes(a)).join(' ')}${skipped.length ? ` (not visible after reload: ${skipped.join(' ')})` : ''}`);
       }
     }
+    // 口径参数表 export → import round trip through Z.downloadRulesFile / Z.readRulesFile.
+    await page.goto(`${base}/leader.html?exam=${encodeURIComponent(ids[1])}&view=compare`);
+    await page.locator('[data-action="rules"]').first().click();
+    await page.locator('#rules-form').waitFor();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.locator('[data-rules-io="export"]').click()]);
+    const exported = JSON.parse(require('node:fs').readFileSync(await download.path(), 'utf8'));
+    assert.equal(exported.format, 'rongqiao-rules');
+    await page.locator('#rules-import-file').setInputFiles(await download.path());
+    await page.waitForTimeout(400);
+    if (await page.locator('#rules-error:not([hidden])').count()) failures.push('rules import reported an error');
+    console.log('PASS rules file export/import');
+    await page.locator('[data-action="close-drawer"]').first().click();
     await page.locator('[data-view="trends"]').first().click();
     const historyBtn = page.locator('[data-action="history"]');
     if (await historyBtn.count()) { await historyBtn.first().click(); await page.waitForTimeout(600); console.log('PASS history generation'); }

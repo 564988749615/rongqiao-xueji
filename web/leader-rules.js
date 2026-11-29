@@ -452,8 +452,7 @@
         const mode = ioBtn.dataset.rulesIo;
         if (mode === 'export') {
           try {
-            const payload = { format: 'rongqiao-rules', version: 1, exported_at: new Date().toISOString(), rules: readFormRules(form) };
-            Z.downloadBlob(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' }), '融侨学迹_口径参数表.json');
+            Z.downloadRulesFile(readFormRules(form));
             Z.notice('已导出当前口径参数表，可在其他考试中一键导入复用。');
           } catch (err) {
             const errEl = form.querySelector('#rules-error');
@@ -495,9 +494,7 @@
         const file = importInput.files?.[0];
         if (!file) return;
         try {
-          const parsed = JSON.parse(await file.text());
-          const importedRules = parsed?.rules && typeof parsed.rules === 'object' ? parsed.rules : parsed;
-          if (!importedRules || typeof importedRules !== 'object') throw new Error('参数表格式无效。');
+          const importedRules = await Z.readRulesFile(file);
           // Keep classes compatible with current dataset
           const safeClasses = Array.isArray(importedRules.classes)
             ? importedRules.classes.filter(c => dataset.classes.includes(c))

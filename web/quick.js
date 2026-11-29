@@ -619,8 +619,7 @@
     $('quick-rules-export-btn').addEventListener('click', () => {
       try {
         const rules = readRules();
-        const payload = { format: 'rongqiao-rules', version: 1, exported_at: new Date().toISOString(), rules };
-        Z.downloadBlob(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' }), '融侨学迹_口径参数表.json');
+        Z.downloadRulesFile(rules);
         Z.notice('已导出当前口径参数表，可在考试档案或下次出表中一键导入。');
       } catch (err) { showError(err); }
     });
@@ -629,9 +628,7 @@
       const file = $('quick-rules-import-file').files?.[0];
       if (!file) return;
       try {
-        const parsed = JSON.parse(await file.text());
-        const imported = parsed?.rules && typeof parsed.rules === 'object' ? parsed.rules : parsed;
-        applyQuickRulesToUI(imported);
+        applyQuickRulesToUI(await Z.readRulesFile(file));
         changed();
         Z.notice('已导入参数表，核对后点击“生成分析表”即可生效。');
       } catch (err) { showError(err.message || '参数表不是有效的 JSON 文件。'); }
