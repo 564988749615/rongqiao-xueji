@@ -351,6 +351,37 @@ class ApiDocumentationRules(unittest.TestCase):
         self.assertEqual((undocumented, unserved), ([], []), 'Update API.md together with @route definitions.')
 
 
+class BrowserLayeringRules(unittest.TestCase):
+    """ADR-018: common.js (Z) <- feature modules (window.LeaderX) <- page controllers; scripts load in that order."""
+
+    PAGES = {'leader.html': 'leader.js', 'quick.html': 'quick.js'}
+
+    def graph(self):
+        import re
+        defines, uses = {}, {}
+        for path in (ROOT / 'web').glob('*.js'):
+            text = path.read_text(encoding='utf-8')
+            for name in re.findall(r'window\.(Leader\w+|Z)\s*=', text):
+                defines[name] = path.name
+            uses[path.name] = set(re.findall(r'\b(Leader[A-Z]\w+|Z)\b(?=\.)', text))
+        return {f: {defines[u] for u in names if u in defines and defines[u] != f} for f, names in uses.items()}
+
+    def test_feature_modules_do_not_depend_on_page_controllers(self):
+        controllers = set(self.PAGES.values())
+        graph = self.graph()
+        self.assertEqual({f: sorted(d & controllers) for f, d in graph.items() if d & controllers}, {})
+        self.assertEqual(sorted(graph['common.js']), [], 'common.js is the bottom layer')
+
+    def test_module_graph_is_acyclic_and_scripts_load_dependencies_first(self):
+        import re
+        graph = self.graph()
+        for page in self.PAGES:
+            order = re.findall(r'<script src="/?([\w.-]+\.js)"', (ROOT / 'web' / page).read_text(encoding='utf-8'))
+            position = {name: i for i, name in enumerate(order)}
+            late = [f'{f} needs {d}' for f in order for d in graph.get(f, ()) if position.get(d, 10**6) > position[f]]
+            self.assertEqual(late, [], f'{page}: load dependencies before their users')
+
+
 class CrossLanguageContracts(unittest.TestCase):
     """ADR-005: rules that must exist in both Python and the browser are pinned to each other."""
 

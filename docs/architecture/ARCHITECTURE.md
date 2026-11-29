@@ -30,6 +30,16 @@ HTTP 适配层   server.py        路由表 @route、请求解码 read_upload、
 
 外部服务：`s3_store.py`（S3 兼容对象存储签名与快照读写，仅被 server.py 调用）。
 
+### 浏览器端
+
+```
+页面控制器    leader.js（考试档案）  quick.js（快速出表）         —— 只被页面加载，不被依赖
+                 │
+功能模块      leader-brief / cards / charts / edits / items / levels / multi / print-studio / prompts / rules / s3
+                 │                                              —— window.LeaderX，可依赖 Z 与其他功能模块
+公共层        common.js（window.Z）：请求、格式化、打印外壳、参数表文件、版本标签     —— 不依赖任何模块
+```
+
 ### 新增功能放在哪里
 
 | 需求类型 | 位置 |

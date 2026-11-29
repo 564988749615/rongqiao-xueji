@@ -48,6 +48,7 @@ tests/check.sh --ui            # 另加 5 套浏览器验收（需本机 Chrome 
 | E29 | CSS 别名令牌 7 个 + 未用令牌 1 个无调用方；27 处与令牌等值的硬编码 | web/*.css | ✅ 批次 18 |
 | E30 | 成长卡“强弱标签”阈值在 JS 与 Python 两个渲染器各实现一次 | leader-cards.js / distribution.py | ✅ 批次 19 |
 | E31 | 30 余个模块“常量”为可变 list/set/dict；空预览依赖 deepcopy；别名表导入时二次改写 | 多模块 | ✅ 批次 20 |
+| E32 | leader.html 中 leader-brief.js 早于其依赖加载（隐式依赖惰性查找） | web | ✅ 批次 21 |
 | E14 | 浏览器验收脚本腐化（2/4 在 HEAD 失败；quick 脚本默认端口写死） | tests/*.cjs | ✅ 批次 5 |
 
 ## 治理维度覆盖
@@ -63,7 +64,7 @@ tests/check.sh --ui            # 另加 5 套浏览器验收（需本机 Chrome 
 | 错误处理与重试 | 统一错误策略；S3 有界重试 | 10、13 |
 | 日志与可观测性 | `server.log` 唯一出口，覆盖后台同步失败 | 13 |
 | 权限与身份认证 | 本机单用户；回环主机校验 + 同源校验 | 12 |
-| 命名、目录与模块边界 | 依赖表强制；旧代号契约保留（ADR-014） | 3、14 |
+| 命名、目录与模块边界 | Python 与浏览器两侧依赖均登记、无环且强制；旧代号契约保留（ADR-014） | 3、14、20、21 |
 | 工具函数与公共基础设施 | tabular、exporter 原语、Z 工具 | 1、7 |
 | 测试、构建与工具链 | check.sh、API 回放、共享夹具、复活腐化脚本、打包脚本修复 | 5、6、3 |
 
@@ -210,3 +211,6 @@ tests/check.sh --ui            # 另加 5 套浏览器验收（需本机 Chrome 
 ### 批次 20 · 依赖无环证明与共享可变状态（ADR-017）
 - 依赖允许表无环测试；模块常量改为不可变；`empty_preview()` 取代需 deepcopy 的全局字典；`SUBJECT_ALIASES` 一次构造。
 - 新增 `SharedStateRules` 与 `AnalysisCacheIsolationTests`。API 回放逐字一致。
+
+### 批次 21 · 浏览器端分层（ADR-018）
+- 依赖图：common ← 功能模块 ← 页面控制器，无环；修正 leader.html 加载顺序；新增 `BrowserLayeringRules`。

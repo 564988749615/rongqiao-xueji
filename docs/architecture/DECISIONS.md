@@ -197,3 +197,12 @@ CSV 解码与 xlsx 打开。行为分裂：只有两条路径支持加密文件�
 **防回归**：`SharedStateRules`（模块常量必须不可变、运行时状态须登记、禁止 `global` 重绑定）；
 `AnalysisCacheIsolationTests` 调用全部分析消费接口后断言缓存对象未被修改（注入一次改写可使其失败，已验证）。
 API 回放与改前逐字一致。
+
+## ADR-018 浏览器端分层（已采纳）
+
+三层：`common.js`（`window.Z`，不依赖任何模块）← 功能模块（`window.LeaderX`，只依赖 Z 与其他功能模块）← 页面控制器
+（`leader.js`、`quick.js`，不被任何模块依赖）。页面 `<script>` 顺序必须先依赖后使用——原 `leader-brief.js` 早于其依赖的
+`leader-levels.js` / `leader-print-studio.js` 加载，只因调用发生在渲染时才未出错；已调整顺序。
+能满足“先依赖后使用”的加载顺序即证明依赖图无环。
+
+**防回归**：`BrowserLayeringRules`。
