@@ -5,6 +5,7 @@ from decimal import Decimal, ROUND_HALF_UP
 import math
 
 from engine import mean_std, rounded
+import student_alerts
 
 
 def calc_pr(rank: int | float | None, participants: int) -> float | None:
@@ -125,72 +126,42 @@ def _with_composite(record: dict) -> dict:
     return record
 
 
-def _early_warning(rec: dict, drop_thr: int, pr_drop_thr: float) -> dict | None:
-    """Cross-exam early-warning alert for one student (rank / PR drops, consecutive slides, repeated weak subjects)."""
-    hist = rec.get('history') or []
-    if len(hist) < 2:
-        return None
-    prev_h, last_h = hist[-2], hist[-1]
-    first_h = hist[0]
-    last_rank_drop = (last_h['rank'] - prev_h['rank']) if (last_h.get('rank') and prev_h.get('rank')) else 0
-    first_rank_drop = (last_h['rank'] - first_h['rank']) if (last_h.get('rank') and first_h.get('rank')) else 0
-    last_pr_drop = rounded((prev_h['pr'] - last_h['pr']), 1) if (prev_h.get('pr') is not None and last_h.get('pr') is not None) else 0.0
-    first_pr_drop = rounded((first_h['pr'] - last_h['pr']), 1) if (first_h.get('pr') is not None and last_h.get('pr') is not None) else 0.0
-
-    consec_drops = 0
-    for i in range(len(hist) - 1, 0, -1):
-        r_curr, r_prev = hist[i].get('rank'), hist[i - 1].get('rank')
-        if r_curr is not None and r_prev is not None and r_curr > r_prev:
-            consec_drops += 1
-        else:
-            break
-
-    # Detect repeated weak subject across recent up to 3 exams
-    weak_counts: dict[str, int] = {}
-    for h_item in hist[-3:]:
-        for w in (h_item.get('weak') or [])[:2]:
-            sub_name = w.get('subject') if isinstance(w, dict) else str(w)
-            if sub_name:
-                weak_counts[sub_name] = weak_counts.get(sub_name, 0) + 1
-    repeated_weak = [sub for sub, cnt in sorted(weak_counts.items(), key=lambda kv: (-kv[1], kv[0])) if cnt >= 2]
-
-    reasons = []
-    level = None
-    if last_rank_drop >= drop_thr or last_pr_drop >= pr_drop_thr:
-        level = 'high'
-        reasons.append(f'较上次退步 {last_rank_drop} 名（PR {(-last_pr_drop):+.1f}）')
-    if consec_drops >= 2:
-        if level != 'high' and first_rank_drop >= drop_thr:
-            level = 'high'
-        elif level is None:
-            level = 'warn'
-        reasons.append(f'连续 {consec_drops} 次下滑')
-    if first_pr_drop >= 8.0 or first_rank_drop >= int(drop_thr * 1.4):
-        if level is None:
-            level = 'warn'
-        reasons.append(f'较首考退步 {first_rank_drop} 名（PR {(-first_pr_drop):+.1f}）')
-    if repeated_weak and level is not None:
-        reasons.append(f'连续弱科：{"、".join(repeated_weak[:2])}')
-
-    if not level:
-        return None
-    return {
-        'id': rec['id'],
-        'name': rec['name'],
-        'class': rec['class'],
-        'level': level,
-        'level_label': '红色预警' if level == 'high' else '黄色关注',
-        'prev_rank': prev_h.get('rank'),
-        'latest_rank': last_h.get('rank'),
-        'last_rank_drop': last_rank_drop,
-        'last_pr_drop': last_pr_drop,
-        'first_pr_drop': first_pr_drop,
-        'latest_pr': last_h.get('pr'),
-        'consec_drops': consec_drops,
-        'repeated_weak': repeated_weak[:2],
-        'reasons': reasons,
-        'reason_text': '；'.join(reasons),
-    }
+def _alerts(results: list[dict], records: list[dict]) -> tuple[list[dict], dict]:
+    """Latest selected exam vs the one before it, under the shared student_alerts rules (ADR-027)."""
+    rules = (results[-1].get('rules') or {}) if results else {}
+    high_ratio, main_ratio = float(rules.get('high_ratio', 0.20)), float(rules.get('main_ratio', 0.40))
+    high_label, main_label = f'{high_ratio * 100:g}%', f'{main_ratio * 100:g}%'
+    summary = {'total': 0, 'high_count': 0, 'warn_count': 0,
+               'basis': student_alerts.basis_text(rules, high_label, main_label)}
+    if len(results) < 2:
+        return [], summary
+    prev_snap = student_alerts.snapshots(results[-2], high_ratio, main_ratio)
+    curr_snap = student_alerts.snapshots(results[-1], high_ratio, main_ratio)
+    rank_maps = [{sid: snap['rank'] for sid, snap in student_alerts.snapshots(r, high_ratio, main_ratio).items()}
+                 for r in results]
+    tiers, shift = student_alerts.tier_labels(rules), int(rules.get('shift_threshold', 50))
+    by_id = {r['id']: r for r in records}
+    items = []
+    for sid, curr in curr_snap.items():
+        if sid not in prev_snap or sid not in by_id:
+            continue
+        alert = student_alerts.evaluate(
+            prev_snap[sid], curr, student_alerts.decline_streak([rm[sid] for rm in rank_maps if sid in rm]),
+            tiers=tiers, shift_threshold=shift, high_label=high_label, main_label=main_label,
+        )
+        if alert is None:
+            continue
+        rec = by_id[sid]
+        last = rec['history'][-1] if rec['history'] else {}
+        items.append({
+            **alert, 'id': sid, 'name': rec['name'], 'class': rec['class'],
+            'prev_rank': prev_snap[sid]['rank'], 'latest_rank': curr['rank'], 'curr_rank': curr['rank'],
+            'latest_pr': last.get('pr'), 'reason_text': '；'.join(alert['reasons']),
+        })
+    items = student_alerts.rank_and_cap(items, student_alerts.focus_max(rules))
+    summary.update(total=len(items), high_count=sum(1 for a in items if a['level'] == 'high'),
+                   warn_count=sum(1 for a in items if a['level'] == 'warn'))
+    return items, summary
 
 
 def calculate_history(saved_rows: list, payload: dict, analyze_fn, summary_fn) -> dict:
@@ -200,7 +171,7 @@ def calculate_history(saved_rows: list, payload: dict, analyze_fn, summary_fn) -
     if not isinstance(requested, dict):
         raise ValueError('考试权重格式不正确。')
 
-    exams, students, subject_trends = [], {}, []
+    exams, students, subject_trends, results = [], {}, [], []
     anonymous = 0
 
     for index, row in enumerate(saved):
@@ -208,6 +179,7 @@ def calculate_history(saved_rows: list, payload: dict, analyze_fn, summary_fn) -
         if not math.isfinite(weight) or weight <= 0 or weight > 1000:
             raise ValueError('考试权重必须大于0且不超过1000。')
         result = analyze_fn(row, include_tables=False)
+        results.append(result)
         info = summary_fn(row)
         participants = int(result['summary']['participants'] or 0)
         total_vals = [float(s['total']) for s in result['students'] if s.get('rank') is not None and s.get('total') is not None]
@@ -251,18 +223,7 @@ def calculate_history(saved_rows: list, payload: dict, analyze_fn, summary_fn) -
         record['rank'] = rank_map[record['composite']]
     result_rows.sort(key=lambda r: (r['rank'], r['class'], r['name']))
 
-    # Automated cross-exam academic early warning alerts
-    drop_thr = max(5, int(payload.get('alert_drop_threshold', 50) or 50))
-    pr_drop_thr = max(1.0, float(payload.get('alert_pr_drop_threshold', 10.0) or 10.0))
-    alerts = [alert for alert in (_early_warning(rec, drop_thr, pr_drop_thr) for rec in result_rows) if alert]
-    alerts.sort(key=lambda x: (0 if x['level'] == 'high' else 1, -(x['last_rank_drop'] or 0), -(x['first_pr_drop'] or 0), x['class'], x['name']))
-    alert_summary = {
-        'total': len(alerts),
-        'high_count': sum(1 for a in alerts if a['level'] == 'high'),
-        'warn_count': sum(1 for a in alerts if a['level'] == 'warn'),
-        'drop_threshold': drop_thr,
-        'pr_drop_threshold': pr_drop_thr,
-    }
+    alerts, alert_summary = _alerts(results, result_rows)
 
     warnings = [
         '默认权重按考试先后取1、2、3…，可自行修改；这不是学校已确认的十次权重方案。',

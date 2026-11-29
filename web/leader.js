@@ -54,7 +54,7 @@
     presentation: !!saved.presentation,
     presentZoom: Math.min(130, Math.max(90, Number(saved.presentZoom) || 100)),
     hiddenStudentCols: Array.isArray(saved.hiddenStudentCols) ? saved.hiddenStudentCols : [],
-    historyAlertFilter: 'all',
+    historyAlertFilter: 'high',
     dataCohort: saved.dataCohort || '',
     customCohorts: Array.isArray(saved.customCohorts) ? saved.customCohorts : [],
     mergeSubExamId: '',
@@ -90,7 +90,7 @@
     briefCompareExamId: '',
     briefCompFilter: 'all',
     briefCompSort: 'rank',
-    briefWarnFilter: 'all',
+    briefWarnFilter: 'high',
     briefWarnExpand: false,
     briefLevelTab: 'dist',
     briefLevelFilter: 'all',
@@ -1154,17 +1154,17 @@
         a.latest_pr,
         a.reason_text,
       ]),
-      note: `规则：单次骤降 ≥ ${S.history?.alert_summary?.drop_threshold || 50} 名或 PR 下滑 ≥ ${S.history?.alert_summary?.pr_drop_threshold || 10} 为红色预警；连续下滑或较首考大幅回落为黄色关注。`,
+      note: `规则：${S.history?.alert_summary?.basis || ''}`,
     };
   }
   function historyAlertsHTML() {
     const all = S.history?.alerts || [];
     const sum = S.history?.alert_summary || {};
     if (!S.history || !all.length) return '';
-    const f = S.historyAlertFilter || 'all';
+    const f = S.historyAlertFilter || 'high';
     const list = f === 'all' ? all : all.filter(x => x.level === f);
     const shown = list.slice(0, 30);
-    return `<div class="alert-panel-head"><div><h3>跨考学业预警清单</h3><p class="small-text muted" style="margin:2px 0 0">按单次骤降、连续下滑与较首考回落自动筛出（红色 ${n(sum.high_count, 0)} 人 · 黄色 ${n(sum.warn_count, 0)} 人），点击学生直达个人轨迹</p></div><div class="toolbar-inline"><div class="seg-pills" role="group" aria-label="预警级别筛选"><button type="button" class="${f === 'all' ? 'active' : ''}" data-action="history-alert-filter" data-filter="all">全部 (${all.length})</button><button type="button" class="${f === 'high' ? 'active' : ''}" data-action="history-alert-filter" data-filter="high">红色 (${sum.high_count || 0})</button><button type="button" class="${f === 'warn' ? 'active' : ''}" data-action="history-alert-filter" data-filter="warn">黄色 (${sum.warn_count || 0})</button></div>${btn('复制预警', 'copy-history-alerts', '', 'secondary small')}${btn('CSV', 'csv-history-alerts', '', 'secondary small')}</div></div><div class="table-wrap"><table><thead><tr><th>级别</th><th>班级</th><th>姓名</th><th class="number">上次→本次名次</th><th class="number">最新 PR</th><th>触发依据</th><th></th></tr></thead><tbody>${shown.map(a => `<tr data-action="growth-detail" data-id="${e(a.id)}"><td><span class="sig-label"><i class="sig-dot ${a.level === 'high' ? 'is-danger' : 'is-warn'}"></i>${e(a.level_label)}</span></td><td>${e(a.class)}班</td><td><strong>${e(a.name)}</strong></td><td class="number">${n(a.prev_rank, 0)} → ${n(a.latest_rank, 0)}</td><td class="number">${n(a.latest_pr, 1)}</td><td>${e(a.reason_text)}</td><td class="table-action">看成长 →</td></tr>`).join('')}</tbody></table></div>${list.length > 30 ? `<p class="table-note">当前展示前 30 条，点击「复制预警」或「CSV」可获取全部 ${list.length} 条记录。</p>` : ''}`;
+    return `<div class="alert-panel-head"><div><h3>跨考学业预警清单</h3><p class="small-text muted" style="margin:2px 0 0">最新一场较上一场 · ${e(sum.basis || '')} 与“班情分析”使用同一规则 · 点击学生直达个人轨迹</p></div><div class="toolbar-inline"><div class="seg-pills" role="group" aria-label="预警级别筛选"><button type="button" class="${f === 'all' ? 'active' : ''}" data-action="history-alert-filter" data-filter="all">全部 (${all.length})</button><button type="button" class="${f === 'high' ? 'active' : ''}" data-action="history-alert-filter" data-filter="high">重点 (${sum.high_count || 0})</button><button type="button" class="${f === 'warn' ? 'active' : ''}" data-action="history-alert-filter" data-filter="warn">关注 (${sum.warn_count || 0})</button></div>${btn('复制预警', 'copy-history-alerts', '', 'secondary small')}${btn('CSV', 'csv-history-alerts', '', 'secondary small')}</div></div><div class="table-wrap"><table><thead><tr><th>级别</th><th>班级</th><th>姓名</th><th class="number">上次→本次名次</th><th class="number">最新 PR</th><th>触发依据</th><th></th></tr></thead><tbody>${shown.map(a => `<tr data-action="growth-detail" data-id="${e(a.id)}"><td><span class="sig-label"><i class="sig-dot ${a.level === 'high' ? 'is-danger' : 'is-warn'}"></i>${e(a.level_label)}</span></td><td>${e(a.class)}班</td><td><strong>${e(a.name)}</strong></td><td class="number">${n(a.prev_rank, 0)} → ${n(a.latest_rank, 0)}</td><td class="number">${n(a.latest_pr, 1)}</td><td>${e(a.reason_text)}</td><td class="table-action">看成长 →</td></tr>`).join('')}</tbody></table></div>${list.length > 30 ? `<p class="table-note">当前展示前 30 条，点击「复制预警」或「CSV」可获取全部 ${list.length} 条记录。</p>` : ''}`;
   }
   function historyResultHTML(exams, students) {
     if (!S.history)

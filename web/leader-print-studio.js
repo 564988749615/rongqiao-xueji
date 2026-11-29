@@ -1278,7 +1278,7 @@
       map.set(s.id, {
         id: s.id,
         name: s.name,
-        tag: s.level === 'high' ? '红色重点' : '黄色关注',
+        tag: s.level === 'high' ? '重点' : '关注',
         tagCls: s.level === 'high' ? 'dp-tag-alert' : 'dp-tag-warn',
         priority: s.level === 'high' ? 0 : 3,
         prev_level: s.prev_level,

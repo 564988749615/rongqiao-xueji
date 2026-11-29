@@ -20,6 +20,7 @@ HTTP 适配层   server.py        路由表 @route、请求解码 read_upload、
               store.py         数据目录、建表迁移、全部 SQL、行 → 字典映射
                  │
 领域计算      students.py  class_brief.py  distribution.py  history.py  item_analysis.py  exporter.py
+              student_alerts.py（学生下滑预警唯一规则，被 class_brief 与 history 共用）
                  │
 核心引擎      engine.py        排名、分界、等级、有效分、口径校验、rounded / mean_std
                  │
@@ -60,6 +61,7 @@ HTTP 适配层   server.py        路由表 @route、请求解码 read_upload、
 | 班级规范化与排序 | `workbook.normalize_class` / `class_sort_key` | |
 | 分析口径默认值与校验 | `engine.validate_portable_rules` / `engine._validate` | |
 | 排名、分界、等级 | `engine.py` | |
+| 学生下滑预警（重点/关注、每班重点上限） | `student_alerts.py` | ADR-027；班情与历次趋势共用 |
 | PR / T 分 | `history.calc_pr` / `history.calc_t_score` | |
 | 取整、均值与标准差 | `engine.rounded` / `engine.mean_std` | ADR-002 |
 | 数据库结构与迁移、全部 SQL | `store.py` | ADR-003；架构测试强制 |

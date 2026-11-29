@@ -901,7 +901,7 @@
         <div class="brief-block-head"><div><h3>本班学生预警名单</h3><p>${e(w.reason)}</p></div></div>
       </div>`;
     }
-    const filter = state.briefWarnFilter || 'all';
+    const filter = state.briefWarnFilter || 'high';
     const expanded = Boolean(state.briefWarnExpand);
     const allItems = w.items || [];
     const filtered = allItems.filter(x => filter === 'all' || x.level === filter);
@@ -937,7 +937,7 @@
       .join('');
 
     const bodyHTML = !allItems.length
-      ? `<div class="vs-prev-ok">较「${e(baseName)}」，本班暂无总分降档、掉线、连续下滑或大幅退步（≥${w.thresholds?.moderate_drop || 25}名）学生，整体走势稳健。</div>`
+      ? `<div class="vs-prev-ok">较「${e(baseName)}」，本班暂无触发预警的学生，整体走势稳健。</div>`
       : !filtered.length
         ? '<p class="muted">当前预警级别下暂无学生。</p>'
         : `<div class="table-wrap"><table>
@@ -949,16 +949,16 @@
     return `<div class="brief-block brief-warnings-block" id="brief-warnings-panel">
       <div class="brief-block-head">
         <div>
-          <h3>本班学生预警名单 ${w.high_count ? `<span class="badge danger">红色重点 ${w.high_count}</span>` : ''} ${w.warn_count ? `<span class="badge warning">黄色关注 ${w.warn_count}</span>` : ''}</h3>
-          <p>对比「${e(baseName)}」自动识别掉线、大幅退步（红≥${w.thresholds?.severe_drop || 50}名 / 黄≥${w.thresholds?.moderate_drop || 25}名）、连续下滑与新跌入后20%学生 · 点击姓名可直查个人成长档案</p>
+          <h3>本班学生预警名单 ${w.high_count ? `<span class="badge danger">重点 ${w.high_count}</span>` : ''} ${w.warn_count ? `<span class="badge warning">关注 ${w.warn_count}</span>` : ''}</h3>
+          <p>对比「${e(baseName)}」· ${e(w.basis || '')} 与“历次趋势”使用同一规则 · 点击姓名可直查个人成长档案</p>
         </div>
         <div class="panel-heading-actions">
           ${
             allItems.length
               ? `<div class="seg-pills" role="group" aria-label="预警级别筛选">
             <button type="button" class="${filter === 'all' ? 'active' : ''}" data-action="brief-warn-filter" data-level="all">全部 (${w.total})</button>
-            <button type="button" class="${filter === 'high' ? 'active' : ''}" data-action="brief-warn-filter" data-level="high">红色重点 (${w.high_count})</button>
-            <button type="button" class="${filter === 'warn' ? 'active' : ''}" data-action="brief-warn-filter" data-level="warn">黄色关注 (${w.warn_count})</button>
+            <button type="button" class="${filter === 'high' ? 'active' : ''}" data-action="brief-warn-filter" data-level="high">重点 (${w.high_count})</button>
+            <button type="button" class="${filter === 'warn' ? 'active' : ''}" data-action="brief-warn-filter" data-level="warn">关注 (${w.warn_count})</button>
           </div>
           ${btn('复制预警', 'copy-brief-warnings', '', 'secondary small')}
           ${btn('导出 CSV', 'download-brief-warnings-csv', '', 'secondary small')}

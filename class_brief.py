@@ -7,6 +7,7 @@ import math
 from typing import Any
 
 from engine import cutoff as calc_cutoff, mean_std, rank_position, rounded
+import student_alerts
 from workbook import class_sort_key, normalize_class, subject_sort_key
 
 TEMPLATE1_LEADER_TOP = (50, 100, 200, 300, 400, 500, 600, 700, 800)
@@ -1426,34 +1427,6 @@ def _vs_prev_summary(
     }
 
 
-def _consec_drop_map(c: _ClassContext) -> dict[str, tuple[int, int]]:
-    """Consecutive rank-drop streak and cumulative drop ending at target_index for each reliable class student."""
-    exams_up_to = c.grade_exams[: c.target_index + 1]
-    if len(exams_up_to) < 2:
-        return {}
-    rank_maps = [
-        {s["id"]: s["rank"] for s in ana["students"] if s.get("eligible") and s.get("identity_reliable") and s.get("rank") is not None}
-        for _, ana, _ in exams_up_to
-    ]
-    out: dict[str, tuple[int, int]] = {}
-    for cs in c.curr_cls_active:
-        if not cs.get("identity_reliable"):
-            continue
-        sid = cs["id"]
-        seq = [rm[sid] for rm in rank_maps if sid in rm]
-        if len(seq) < 2:
-            continue
-        streak = 0
-        for i in range(len(seq) - 1, 0, -1):
-            if seq[i] > seq[i - 1]:
-                streak += 1
-            else:
-                break
-        if streak >= 2:
-            out[sid] = (streak, int(seq[-1] - seq[-(streak + 1)]))
-    return out
-
-
 def _total_tier_summary(c: _ClassContext, baseline: dict, total_distribution: list[dict], transitions: dict) -> dict:
     """Leader-facing total-score six-tier breakdown (A1 18% / A2 30% / B1 55% / B2 80% / C1 90% / C2 100%)
     with both single-tier and cumulative headcount/rate, cutoffs, and vs-baseline deltas."""
@@ -1518,136 +1491,27 @@ def _total_tier_summary(c: _ClassContext, baseline: dict, total_distribution: li
     }
 
 
-def _eval_student_warning(
-    c: _ClassContext,
-    row: dict,
-    ps: dict,
-    cs: dict,
-    *,
-    base_ev_high: dict,
-    base_ev_main: dict,
-    base_b20_rank: int,
-    curr_b20_rank: int,
-    common_subs: list[str],
-    severe_thr: int,
-    moderate_thr: int,
-    consec_info: tuple[int, int],
-    persist_subs: list[str],
-) -> dict | None:
-    """Evaluate one matched student against baseline thresholds and return a warning item if triggered."""
-    sid = row["id"]
-    rank_drop = (-row["rank_gain"]) if row.get("rank_gain") is not None else 0
-    p_in_h, c_in_h = sid in base_ev_high["elite_ids"], sid in c.curr_ev_high["elite_ids"]
-    p_in_m, c_in_m = sid in base_ev_main["elite_ids"], sid in c.curr_ev_main["elite_ids"]
-    crossed_h, crossed_m = (p_in_h and not c_in_h), (p_in_m and not c_in_m)
-    p_in_b20 = bool(base_b20_rank and ps.get("rank") is not None and ps["rank"] > base_b20_rank)
-    c_in_b20 = bool(curr_b20_rank and cs.get("rank") is not None and cs["rank"] > curr_b20_rank)
-    entered_b20 = (not p_in_b20) and c_in_b20
-    consec_drops, consec_total = consec_info
-
-    prev_lvl = (ps.get("levels") or {}).get("总分")
-    curr_lvl = (cs.get("levels") or {}).get("总分")
-    p_lidx = c.tier_index.get(prev_lvl) if prev_lvl in c.tier_index else None
-    c_lidx = c.tier_index.get(curr_lvl) if curr_lvl in c.tier_index else None
-    lvl_drop = (c_lidx - p_lidx) if (p_lidx is not None and c_lidx is not None) else 0
-    dropped_top_tier = bool(prev_lvl == c.top_tier and curr_lvl and curr_lvl != c.top_tier)
-    dropped_a_tier = bool(prev_lvl in c.a_set and curr_lvl and curr_lvl not in c.a_set)
-    entered_c_tier = bool(prev_lvl and prev_lvl not in c.c_set and curr_lvl in c.c_set)
-
-    reasons, severity = [], 0
-    if dropped_top_tier:
-        reasons.append(f"掉出{c.top_tier}(前{c.tier_cum_pct.get(c.top_tier, 18):g}%)")
-        severity += 38
-    elif dropped_a_tier:
-        a_last = c.a_tiers[-1] if c.a_tiers else "A2"
-        reasons.append(f"掉出A档(前{c.tier_cum_pct.get(a_last, 30):g}%)")
-        severity += 35
-    elif lvl_drop >= 2:
-        reasons.append(f"连降{lvl_drop}档({prev_lvl}→{curr_lvl})")
-        severity += 34
-    elif lvl_drop == 1:
-        reasons.append(f"降档({prev_lvl}→{curr_lvl})")
-        severity += 18
-    if crossed_h and not dropped_top_tier:
-        reasons.append(f"掉出前{c.high_pct_label}")
-        severity += 40
-    if crossed_m and not dropped_a_tier:
-        reasons.append(f"掉出前{c.main_pct_label}")
-        severity += 35
-    if rank_drop >= severe_thr:
-        reasons.append(f"退步{rank_drop}名")
-        severity += 35 + min(30, rank_drop // 5)
-    elif rank_drop >= moderate_thr:
-        reasons.append(f"退步{rank_drop}名")
-        severity += 18 + min(15, rank_drop // 5)
-    if consec_drops >= 2:
-        reasons.append(f"连续{consec_drops}次下滑")
-        severity += 28 if (consec_drops >= 3 or consec_total >= severe_thr) else 16
-    if entered_c_tier or entered_b20:
-        reasons.append("新跌入C档(后20%)" if entered_c_tier else "新跌入后20%")
-        severity += 22
-
-    if not reasons:
-        return None
-    if persist_subs:
-        reasons.append(f"连弱:{'、'.join(persist_subs[:2])}")
-        severity += 8
-
-    is_high = bool(
-        dropped_top_tier or dropped_a_tier or lvl_drop >= 2 or crossed_h or crossed_m
-        or rank_drop >= severe_thr or consec_drops >= 3 or (consec_drops >= 2 and consec_total >= severe_thr)
-    )
-    sub_drops = sorted(
+def _drop_subjects(ps: dict, cs: dict, common_subs: list[str]) -> list[dict]:
+    """The two subjects whose grade rank fell most, for the talking hint."""
+    return sorted(
         (
-            {
-                "subject": sub,
-                "drop": int(cr - pr),
-                "curr_score": (cs.get("scores") or {}).get(sub),
-                "curr_rank": cr,
-            }
+            {"subject": sub, "drop": int(cr - pr), "curr_score": (cs.get("scores") or {}).get(sub), "curr_rank": cr}
             for sub in common_subs
             for pr, cr in [((ps.get("ranks") or {}).get(sub), (cs.get("ranks") or {}).get(sub))]
             if pr is not None and cr is not None and cr > pr
         ),
         key=lambda x: -x["drop"],
     )[:2]
-    top_names = "、".join(d["subject"] for d in sub_drops)
-    if dropped_top_tier or dropped_a_tier or crossed_h or crossed_m:
-        hint = f"高档掉线，优先面谈排查{top_names or '薄弱科'}失分"
-    elif consec_drops >= 2:
-        hint = f"连续下滑，建议与家长沟通并盯防{top_names or '薄弱科'}"
-    elif entered_c_tier or entered_b20:
-        hint = f"跌入尾部，及时抓{top_names or '基础学科'}基础过关"
-    else:
-        hint = f"档位或名次波动，针对{top_names or '弱科'}做错题复盘"
 
-    prev_tier = f"前{c.high_pct_label}" if p_in_h else (f"前{c.main_pct_label}" if p_in_m else f"前{c.main_pct_label}外")
-    curr_tier = f"前{c.high_pct_label}" if c_in_h else (f"前{c.main_pct_label}" if c_in_m else f"前{c.main_pct_label}外")
-    return {
-        "id": sid,
-        "name": cs["name"],
-        "class": c.cls,
-        "class_rank": cs.get("class_rank"),
-        "level": "high" if is_high else "warn",
-        "level_label": "红色重点" if is_high else "黄色关注",
-        "prev_level": prev_lvl,
-        "curr_level": curr_lvl,
-        "level_drop": lvl_drop,
-        "prev_rank": ps.get("rank"),
-        "curr_rank": cs.get("rank"),
-        "rank_drop": rank_drop,
-        "prev_total": ps.get("total"),
-        "curr_total": cs.get("total"),
-        "total_delta": row.get("total_delta"),
-        "prev_tier": prev_tier,
-        "curr_tier": curr_tier,
-        "consec_drops": consec_drops,
-        "consec_total_drop": consec_total,
-        "reasons": reasons,
-        "drop_subjects": sub_drops,
-        "action_hint": hint,
-        "_severity": severity,
-    }
+
+def _action_hint(alert: dict, top_names: str) -> str:
+    if alert["crossed_high"] or alert["crossed_main"]:
+        return f"掉线，优先面谈排查{top_names or '薄弱科'}失分"
+    if alert["consec_drops"] >= 2:
+        return f"连续下滑，建议与家长沟通并盯防{top_names or '薄弱科'}"
+    if "新跌入后20%" in alert["reasons"]:
+        return f"跌入尾部，及时抓{top_names or '基础学科'}基础过关"
+    return f"档位或名次波动，针对{top_names or '弱科'}做错题复盘"
 
 
 def _student_warnings(
@@ -1656,76 +1520,73 @@ def _student_warnings(
     student_comparison: dict,
     persistent_by_student: dict[str, set[str]],
 ) -> dict:
-    """Unified, tiered student early-warning list for the class brief overview & printouts."""
+    """Class student alerts (student_alerts rules, ADR-027) against the comparison baseline."""
     chosen = baseline.get("exam")
-    severe_thr = c.shift_threshold
-    moderate_thr = max(15, severe_thr // 2) if severe_thr >= 30 else max(3, severe_thr // 2)
+    thresholds = {
+        "severe_drop": c.shift_threshold,
+        "moderate_drop": max(1, c.shift_threshold // 2),
+        "focus_max": student_alerts.focus_max(c.curr_rules),
+    }
+    empty = {"total": 0, "high_count": 0, "warn_count": 0, "items": [], "thresholds": thresholds,
+             "basis": student_alerts.basis_text(c.curr_rules, c.high_pct_label, c.main_pct_label)}
     if chosen is None:
-        return {
-            "available": False,
-            "reason": "导入至少两场同年级考试并包含稳定学号或姓名后，将自动识别本班预警学生。",
-            "compare_exam": None,
-            "thresholds": {"severe_drop": severe_thr, "moderate_drop": moderate_thr},
-            "total": 0,
-            "high_count": 0,
-            "warn_count": 0,
-            "items": [],
-        }
+        return {**empty, "available": False, "compare_exam": None,
+                "reason": "导入至少两场同年级考试并包含稳定学号或姓名后，将自动识别本班预警学生。"}
 
     base_info, base_analysis, _ = chosen
-    base_ev_high, base_ev_main, _ = c.evals_by_exam[base_info["id"]]
-    base_by_id = baseline["by_id"]
-    common_subs = baseline["common_subjects"]
-    curr_by_id = {s["id"]: s for s in c.curr_cls_active}
-    curr_b20_rank = math.floor(c.curr_n * 0.80) if c.curr_n else 0
-    base_active_n = sum(1 for s in base_analysis["students"] if s.get("eligible"))
-    base_b20_rank = math.floor(base_active_n * 0.80) if base_active_n else 0
-    consec_map = _consec_drop_map(c)
+    compare_exam = {"id": base_info["id"], "name": base_info["name"], "date": base_info["date"]}
+    prev_snap = student_alerts.snapshots(base_analysis, c.high_ratio, c.main_ratio)
+    curr_snap = student_alerts.snapshots(c.curr_analysis, c.high_ratio, c.main_ratio)
+    rank_maps = [
+        {sid: snap["rank"] for sid, snap in student_alerts.snapshots(ana, c.high_ratio, c.main_ratio).items()}
+        for _, ana, _ in c.grade_exams[: c.target_index + 1]
+    ]
+    tiers = student_alerts.tier_labels(c.curr_rules)
+    base_by_id, curr_by_id = baseline["by_id"], {s["id"]: s for s in c.curr_cls_active}
 
-    matched = 0
-    items = []
+    matched, items = 0, []
     for row in student_comparison.get("rows") or []:
         sid = row["id"]
         ps, cs = base_by_id.get(sid), curr_by_id.get(sid)
-        if not ps or not cs:
+        if not ps or not cs or sid not in prev_snap or sid not in curr_snap:
             continue
         matched += 1
-        item = _eval_student_warning(
-            c, row, ps, cs,
-            base_ev_high=base_ev_high,
-            base_ev_main=base_ev_main,
-            base_b20_rank=base_b20_rank,
-            curr_b20_rank=curr_b20_rank,
-            common_subs=common_subs,
-            severe_thr=severe_thr,
-            moderate_thr=moderate_thr,
-            consec_info=consec_map.get(sid, (0, 0)),
-            persist_subs=sorted(persistent_by_student.get(sid, set()), key=subject_sort_key),
+        alert = student_alerts.evaluate(
+            prev_snap[sid], curr_snap[sid], student_alerts.decline_streak([rm[sid] for rm in rank_maps if sid in rm]),
+            tiers=tiers, shift_threshold=c.shift_threshold, high_label=c.high_pct_label, main_label=c.main_pct_label,
         )
-        if item:
-            items.append(item)
+        if alert is None:
+            continue
+        persist = sorted(persistent_by_student.get(sid, set()), key=subject_sort_key)
+        if persist:
+            alert["reasons"].append(f"连弱:{'、'.join(persist[:2])}")
+        sub_drops = _drop_subjects(ps, cs, baseline["common_subjects"])
+        p, q = prev_snap[sid], curr_snap[sid]
 
-    items.sort(key=lambda x: (0 if x["level"] == "high" else 1, -x["_severity"], -(x["rank_drop"] or 0), x["curr_rank"] or 999999))
-    for item in items:
-        item.pop("_severity", None)
+        def tier(snap):
+            return f"前{c.high_pct_label}" if snap["in_high"] else (
+                f"前{c.main_pct_label}" if snap["in_main"] else f"前{c.main_pct_label}外")
+
+        items.append({
+            **alert,
+            "id": sid, "name": cs["name"], "class": c.cls, "class_rank": cs.get("class_rank"),
+            "prev_level": p["level"], "curr_level": q["level"],
+            "prev_rank": ps.get("rank"), "curr_rank": cs.get("rank"),
+            "prev_total": ps.get("total"), "curr_total": cs.get("total"), "total_delta": row.get("total_delta"),
+            "prev_tier": tier(p), "curr_tier": tier(q),
+            "drop_subjects": sub_drops,
+            "action_hint": _action_hint(alert, "、".join(d["subject"] for d in sub_drops)),
+        })
 
     if matched == 0:
-        return {
-            "available": False,
-            "reason": f"本班学生与「{base_info['name']}」缺少稳定学号/姓名匹配，暂无法识别跨次学生预警。",
-            "compare_exam": {"id": base_info["id"], "name": base_info["name"], "date": base_info["date"]},
-            "thresholds": {"severe_drop": severe_thr, "moderate_drop": moderate_thr},
-            "total": 0,
-            "high_count": 0,
-            "warn_count": 0,
-            "items": [],
-        }
-
+        return {**empty, "available": False, "compare_exam": compare_exam,
+                "reason": f"本班学生与「{base_info['name']}」缺少稳定学号/姓名匹配，暂无法识别跨次学生预警。"}
+    items = student_alerts.rank_and_cap(items, thresholds["focus_max"])
     return {
+        **empty,
         "available": True,
         "reason": "",
-        "compare_exam": {"id": base_info["id"], "name": base_info["name"], "date": base_info["date"]},
-        "thresholds": {"severe_drop": severe_thr, "moderate_drop": moderate_thr},
+        "compare_exam": compare_exam,
         "total": len(items),
         "high_count": sum(1 for x in items if x["level"] == "high"),
         "warn_count": sum(1 for x in items if x["level"] == "warn"),
@@ -1762,7 +1623,7 @@ def _headline(c: _ClassContext, subject_diagnosis, borderline_high, borderline_m
         )
         tags.append({"tone": "alert" if student_warnings["high_count"] else "warn", "text": f"预警学生 {student_warnings['total']} 人"})
         talking_points.append(
-            f"学生预警：本班共 {student_warnings['total']} 人触发预警（红色重点 {student_warnings['high_count']} 人、黄色关注 {student_warnings['warn_count']} 人），优先约谈 {w_names}。"
+            f"学生预警：本班共 {student_warnings['total']} 人触发预警（重点 {student_warnings['high_count']} 人、关注 {student_warnings['warn_count']} 人），优先约谈 {w_names}。"
         )
 
     if m_delta_entry is not None:

@@ -211,7 +211,7 @@ def _clean_mentor_range(raw) -> list[int] | None:
 
 PORTABLE_RULE_KEYS = (
     "cutoff_ratio", "cutoff_rounding", "high_ratio", "main_ratio", "borderline_band",
-    "tie_mode", "zero_policy", "missing_policy", "shift_threshold", "warn_gap_pct",
+    "tie_mode", "zero_policy", "missing_policy", "shift_threshold", "warn_gap_pct", "warn_focus_max",
     "top_nodes", "weak_count", "weak_rank_index", "weak_cutoffs", "mentor_range",
     "score_bin_step", "abc_bounds", "level_bounds", "full_marks",
 )
@@ -250,6 +250,9 @@ def validate_portable_rules(raw: dict | None) -> dict:
     warn_gap_pct = rules.get("warn_gap_pct", 5)
     if isinstance(warn_gap_pct, bool) or not number(warn_gap_pct) or not 0 <= float(warn_gap_pct) <= 100:
         raise ValueError("预警阈值应为0至100之间的数值。")
+    warn_focus_max = rules.get("warn_focus_max", 8)
+    if isinstance(warn_focus_max, bool) or not isinstance(warn_focus_max, int) or not 5 <= warn_focus_max <= 10:
+        raise ValueError("每班重点预警人数上限应为5至10的整数。")
     top_nodes = _clean_int_list(rules.get("top_nodes"), TOP_N, "名次节点")
     weak_count = rules.get("weak_count", 4)
     if not isinstance(weak_count, int) or isinstance(weak_count, bool) or not 1 <= weak_count <= 10:
@@ -285,6 +288,7 @@ def validate_portable_rules(raw: dict | None) -> dict:
         "missing_policy": missing_policy,
         "shift_threshold": int(shift_threshold),
         "warn_gap_pct": float(warn_gap_pct),
+        "warn_focus_max": warn_focus_max,
         "top_nodes": top_nodes,
         "weak_count": weak_count,
         "weak_rank_index": int(weak_rank_index),
@@ -519,7 +523,7 @@ def make_tables(a):
         ["学生等级比例", abc_text], ["班情六级比例", lvl_text],
         ["名次节点", ",".join(str(x) for x in top_nodes)],
         ["薄弱科规则", f"每人列{rules['weak_count']}科；班级统计按第{rules['weak_rank_index']}薄弱；名次范围{','.join(str(x) for x in rules['weak_cutoffs'])}；不含体育"],
-        ["导师制与预警", f"导师制名次 {mentor_text}；显著进退 ≥ {rules['shift_threshold']} 名；预警阈值 {rules['warn_gap_pct']:g} 个百分点；分数段间隔 {rules['score_bin_step']} 分"],
+        ["导师制与预警", f"导师制名次 {mentor_text}；显著进退 ≥ {rules['shift_threshold']} 名；每班重点预警最多 {rules['warn_focus_max']} 人；预警阈值 {rules['warn_gap_pct']:g} 个百分点；分数段间隔 {rules['score_bin_step']} 分"],
         ["满分设置", "；".join(f"{s}：{m}" for s, m in rules["full_marks"].items()) or "未设置，不推算得分率"],
         ["未提供的信息", "本次单表不推造历史成绩、体育分数、教师归属、学校人工目标或未知排名来源"],
     ])

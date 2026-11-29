@@ -15,6 +15,7 @@
     missing_policy: 'exclude_total',
     shift_threshold: 50,
     warn_gap_pct: 5,
+    warn_focus_max: 8,
     top_nodes: [50, 100, 150, 200, 250, 300, 350, 400, 450, 500, 600, 700, 800],
     weak_count: 4,
     weak_rank_index: 1,
@@ -156,6 +157,14 @@
               <span>名次变动 ≥</span>
               <input id="rule-shift-threshold" name="shift_threshold" type="number" min="1" max="5000" step="1" required value="${r.shift_threshold ?? 50}" class="rules-num-sm">
               <span>名</span>
+            </div>
+          </div>
+          <div class="rules-row">
+            <label class="rules-row-label" for="rule-warn-focus-max">重点预警</label>
+            <div class="rules-row-ctrl">
+              <span>每班最多</span>
+              <input id="rule-warn-focus-max" name="warn_focus_max" type="number" min="5" max="10" step="1" required value="${r.warn_focus_max ?? 8}" class="rules-num-sm">
+              <span>人（5–10），其余列为关注</span>
             </div>
           </div>
           <div class="rules-row">
@@ -379,6 +388,7 @@
       missing_policy: data.get('missing_policy') || 'exclude_total',
       shift_threshold: Number(data.get('shift_threshold')) || 50,
       warn_gap_pct: Number(data.get('warn_gap_pct')),
+      warn_focus_max: Number(data.get('warn_focus_max')) || 8,
       top_nodes: parseInts(data.get('top_nodes'), '名次节点'),
       weak_count: weakCount,
       weak_rank_index: weakRankIndex,
