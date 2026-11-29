@@ -171,3 +171,14 @@ CSV 解码与 xlsx 打开。行为分裂：只有两条路径支持加密文件�
 
 **防回归**：`tests/check.sh` 运行 `prettier --check`。对设计分支的影响：合并前在设计分支上运行一次 `npx prettier@3 --write web/*.js`
 即可把冲突降为纯语义差异。
+
+## ADR-016 设计令牌：无别名层、无与令牌等值的硬编码（已采纳）
+
+**背景**：`common.css` 保留 7 个“向后兼容别名”（`--text`、`--purple`、`--accent`、`--success`、`--warning`、`--radius`、`--shadow`）
+与未使用的 `--anchor-dark`，均无调用方；`leader.css`/`quick.css` 中 26 处白色与 1 处主色直接写死。
+
+**决策**：删除无调用方的别名与令牌；与令牌等值的硬编码改为 `var(--…)`；新增 `--ink-inverse` 表示深色锚点卡上的文字色
+（原 15 处 `color: #ffffff`）。逐元素比对 7 个页面约 3,900 个元素的计算颜色/背景/边框/阴影，改前改后完全一致。
+其余约 40 个一次性浅色调为各组件私有色，是否提升为令牌随设计方向（P-1）决定。打印窗口是不加载 common.css 的独立文档，保留字面色值。
+
+**防回归**：`FrontendRules.test_css_uses_tokens_for_token_colours`、`test_every_design_token_is_used`。

@@ -20,7 +20,7 @@
   width: 30px; height: 30px; border-radius: var(--r-sm); background: var(--primary);
   display: flex; align-items: flex-end; justify-content: center; gap: 3px; padding-bottom: 7px;
 }
-.quick-brand-mark i { display: block; background: #ffffff; width: 3.5px; border-radius: 2px; }
+.quick-brand-mark i { display: block; background: var(--surface); width: 3.5px; border-radius: 2px; }
 .quick-brand-mark i:nth-child(1) { height: 8px; opacity: 0.78; }
 .quick-brand-mark i:nth-child(2) { height: 15px; }
 .quick-brand-mark i:nth-child(3) { height: 11px; opacity: 0.9; }
@@ -289,7 +289,7 @@
 .quick-inline-editor { display: inline-flex; align-items: center; gap: 3px; }
 .quick-inline-editor input { width: 58px; padding: 2px 4px; font-size: 12px; border: 1px solid var(--primary); border-radius: 3px; }
 .quick-inline-btn { border: 1px solid var(--line-strong); background: var(--surface); border-radius: 3px; padding: 1px 5px; font-size: 11px; cursor: pointer; }
-.quick-inline-btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+.quick-inline-btn.primary { background: var(--primary); border-color: var(--primary); color: var(--ink-inverse); }
 @media print {
   .quick-topbar, .quick-input-panel, .quick-rules-panel, .quick-intro, .quick-help, .quick-footer, .quick-results-top-actions, .quick-table-toolbar, .quick-table-bottom, .quick-table-tabs, .quick-stale-notice, .quick-save-feedback { display: none !important; }
   .quick-main { padding: 0; max-width: none; }

@@ -187,6 +187,30 @@ class FrontendRules(unittest.TestCase):
         self.assertEqual(shared, {}, 'A storage key / file format id must be owned by a single module.')
         self.assertTrue(owners, 'storage key scan found nothing; update the pattern')
 
+    def _tokens(self):
+        import re
+        css = (ROOT / 'web' / 'common.css').read_text(encoding='utf-8')
+        return dict(re.findall(r'(--[\w-]+)\s*:\s*([^;]+);', ''.join(re.findall(r':root\s*\{([^}]*)\}', css))))
+
+    def test_css_uses_tokens_for_token_colours(self):
+        import re
+        by_value = {}
+        for name, value in self._tokens().items():
+            by_value.setdefault(value.strip().lower(), []).append(name)
+        found = []
+        for path in sorted((ROOT / 'web').glob('*.css')):
+            body = re.sub(r':root\s*\{[^}]*\}', '', path.read_text(encoding='utf-8'))
+            for hexv in re.findall(r'#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b', body):
+                full = hexv.lower() if len(hexv) == 7 else '#' + ''.join(c * 2 for c in hexv[1:].lower())
+                if full in by_value:
+                    found.append(f'{path.name}: {hexv} -> {by_value[full]}')
+        self.assertEqual(found, [], 'Use the design token from common.css (DESIGN.md: 跨页一律引用变量).')
+
+    def test_every_design_token_is_used(self):
+        sources = ''.join(p.read_text(encoding='utf-8') for ext in ('*.css', '*.js', '*.html') for p in (ROOT / 'web').glob(ext))
+        unused = [name for name in self._tokens() if f'var({name}' not in sources]
+        self.assertEqual(unused, [], 'Delete unused tokens instead of keeping aliases.')
+
     def test_print_windows_opened_only_by_common(self):
         found = [p.name for p in (ROOT / 'web').glob('*.js') if p.name != 'common.js' and 'window.open(' in p.read_text(encoding='utf-8')]
         self.assertEqual(found, [], 'Use Z.openPrintDocument(html, features).')

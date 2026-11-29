@@ -9,7 +9,6 @@
 
   /* 单一重色锚点与哑光炭灰控件（10%） */
   --anchor: #2f3068;
-  --anchor-dark: #232452;
   --control-dark: #23263a;
   --control-dark-hover: #171928;
 
@@ -17,6 +16,7 @@
   --ink: #181a26;
   --ink-secondary: #494d60;
   --muted: #5d6176;
+  --ink-inverse: #ffffff; /* text on --anchor / --control-dark surfaces */
 
   /* 1px 极细分割线与控件边界 */
   --line: #eaeaf0;
@@ -54,14 +54,6 @@
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --dur: 150ms;
 
-  /* 向后兼容别名 */
-  --text: var(--ink);
-  --purple: var(--primary);
-  --accent: var(--primary-soft);
-  --success: var(--good);
-  --warning: var(--warn);
-  --radius: var(--r-lg);
-  --shadow: var(--shadow-lg);
 
   color-scheme: light;
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
@@ -126,9 +118,9 @@ small { font-size: 12px; }
 .btn.primary, .primary.btn {
   background: var(--control-dark);
   border-color: var(--control-dark);
-  color: #ffffff;
+  color: var(--ink-inverse);
 }
-.btn.primary:hover:not(:disabled) { background: var(--control-dark-hover); border-color: var(--control-dark-hover); color: #ffffff; }
+.btn.primary:hover:not(:disabled) { background: var(--control-dark-hover); border-color: var(--control-dark-hover); color: var(--ink-inverse); }
 .btn.secondary { background: var(--surface); color: var(--ink-secondary); }
 .btn.quiet { background: transparent; border-color: transparent; color: var(--ink-secondary); }
 .btn.quiet:hover:not(:disabled) { background: var(--surface-subtle); border-color: transparent; color: var(--ink); }
@@ -248,7 +240,7 @@ th[scope=col] { position: sticky; top: 0; z-index: 1; }
   transform: translateX(-50%);
   max-width: min(620px, calc(100vw - 32px));
   background: var(--ink);
-  color: #ffffff;
+  color: var(--ink-inverse);
   padding: 11px 18px;
   border-radius: var(--r-md);
   box-shadow: var(--shadow-lg);
@@ -276,7 +268,7 @@ th[scope=col] { position: sticky; top: 0; z-index: 1; }
   background: var(--primary); width: 34px; height: 34px; border-radius: var(--r-md); padding: 8px;
   flex-shrink: 0;
 }
-.logo-mark i { display: block; width: 4px; background: #ffffff; border-radius: 2px; }
+.logo-mark i { display: block; width: 4px; background: var(--surface); border-radius: 2px; }
 .logo-mark i:nth-child(1) { height: 9px; opacity: 0.78; }
 .logo-mark i:nth-child(2) { height: 16px; }
 .logo-mark i:nth-child(3) { height: 12px; opacity: 0.9; }
