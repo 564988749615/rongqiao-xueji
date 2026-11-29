@@ -177,5 +177,20 @@ class FrontendRules(unittest.TestCase):
         self.assertEqual(found, [], 'Bind from Z instead, e.g. `const { signed, pct } = Z;`')
 
 
+class CrossLanguageContracts(unittest.TestCase):
+    """ADR-005: rules that must exist in both Python and the browser are pinned to each other."""
+
+    def test_term_inference_matches_workbook(self):
+        import re
+        import workbook
+        js = (ROOT / 'web' / 'leader.js').read_text(encoding='utf-8')
+        terms = re.search(r"const TERMS=\[([^\]]*)\]", js).group(1)
+        self.assertEqual(tuple(re.findall(r"'([^']+)'", terms)), workbook.TERM_OPTIONS)
+        body = re.search(r'const inferTerm=.*?\]\]\.find', js).group(0)
+        js_table = [(label, pattern.replace('(', '(?:', 1)) for label, pattern in re.findall(r"\['([^']+)',/(.+?)/\]", body)]
+        py_table = re.findall(r"\('([^']+)', r'([^']+)'\)", (ROOT / 'workbook.py').read_text(encoding='utf-8'))
+        self.assertEqual(js_table, py_table, 'leader.js inferTerm must mirror workbook.infer_term_from_name')
+
+
 if __name__ == '__main__':
     unittest.main()

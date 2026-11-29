@@ -54,7 +54,7 @@ HTTP 适配层   server.py        路由表 @route、请求解码 read_upload、
 | 数据库结构与迁移、全部 SQL | `store.py` | ADR-003；架构测试强制 |
 | 备份格式 `zhixu-backup` v1/v2 | `backup.py` | 对外契约，需保持兼容 |
 | 成绩更正与数据版本号 | `score_edits.py` + `store.refresh_edit_count` | |
-| 学期推断 | `workbook.infer_term_from_name` | 前端 `leader.js` 有镜像实现（见 T-12） |
+| 学期推断 | `workbook.infer_term_from_name` | 前端 `leader.js` 镜像由契约测试钉住（ADR-005） |
 | 前端格式化与请求 | `web/common.js`（`window.Z`） | |
 | 设计变量 | `web/common.css` | 见 DESIGN.md |
 

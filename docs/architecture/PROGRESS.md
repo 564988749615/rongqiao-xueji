@@ -46,7 +46,7 @@ tests/check.sh --ui            # 另加 5 套浏览器验收（需本机 Chrome 
 - [ ] T-9 测试夹具共享 `tests/support.py`
 - [x] T-10 清理 lint 遗留（`ruff --select F` 归零；纳入检查脚本见 T-11）
 - [x] T-11 一键检查脚本（单测 + 架构 + lint）
-- [ ] T-12 前端学期推断 `leader.js inferTerm/TERMS` 与 `workbook.infer_term_from_name` 双实现：加跨语言契约测试
+- [x] T-12 前端学期推断 `leader.js inferTerm/TERMS` 与 `workbook.infer_term_from_name` 双实现：加跨语言契约测试
 - [x] T-13 API 差分回放脚本纳入仓库（tests/api_replay.py），作为重构回归基线
 - [x] T-14 修复或下线腐化的浏览器验收脚本
 

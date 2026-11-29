@@ -64,3 +64,12 @@ CSV 解码与 xlsx 打开。行为分裂：只有两条路径支持加密文件�
 
 **防回归**：`tests/test_architecture.py::FrontendRules` 禁止在 common.js 之外以箭头函数重定义上述名称；
 `tests/common-format-check.cjs` 为格式化契约（24 例）；`tests/leader-smoke-check.cjs` 遍历 7 个视图、班情 11 个动作。
+
+## ADR-005 跨语言规则以契约测试钉住（已采纳）
+
+**背景**：学期推断（初一上…初三下）同时存在于 `workbook.infer_term_from_name` 与 `web/leader.js inferTerm/TERMS`。
+服务端摘要已带推断后的学期，但导入表单需要在用户输入时即时推断，浏览器端副本有真实用途，不能删除。
+
+**决策**：Python 为权威实现；前端镜像保留，由测试逐条比对学期表与正则表。凡确需双端实现的规则都按此方式登记。
+
+**防回归**：`tests/test_architecture.py::CrossLanguageContracts`。
