@@ -204,6 +204,18 @@ class ExcelStyleRules(unittest.TestCase):
 class CrossLanguageContracts(unittest.TestCase):
     """ADR-005: rules that must exist in both Python and the browser are pinned to each other."""
 
+    def test_version_label_literals(self):
+        # Same literals as tests/common-format-check.cjs for Z.versionLabel.
+        import exporter
+        self.assertEqual(exporter.version_label({'data_version': 3, 'edit_count': 2}), '数据版本 v3 · 含 2 处更正')
+        self.assertEqual(exporter.version_label({'data_version': 1, 'edit_count': 0}), '数据版本 v1 · 原始导入')
+        self.assertEqual(exporter.version_label({}), '数据版本 v1 · 原始导入')
+
+    def test_version_label_has_one_browser_source(self):
+        import re
+        found = [p.name for p in (ROOT / 'web').glob('*.js') if p.name != 'common.js' and re.search(r'处更正`|处更正\'', p.read_text(encoding='utf-8'))]
+        self.assertEqual(found, [], 'Use Z.versionLabel(meta).')
+
     def test_term_inference_matches_workbook(self):
         import re
         import workbook

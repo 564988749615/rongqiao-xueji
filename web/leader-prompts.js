@@ -63,7 +63,7 @@
       '',
       '【已核验数据】',
       `- 考试与班级：${m.grade || ''} · ${m.class || ''}班 ｜ ${m.exam_name || ''}（${m.exam_date || ''}）｜ 班主任：${homeroomText}`,
-      `- 实考人数：${n(h.participants, 0)} / ${n(h.registered, 0)} 人 ｜ 数据版本：v${m.data_version || 1}${m.edit_count ? `（含 ${m.edit_count} 处更正）` : '（原始导入）'}`,
+      `- 实考人数：${n(h.participants, 0)} / ${n(h.registered, 0)} 人 ｜ ${Z.versionLabel(m)}`,
     ];
 
     if (scenario === 'parent_meeting') {

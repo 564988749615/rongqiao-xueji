@@ -90,9 +90,7 @@
     }).join('');
 
     const adv = card.advice || {};
-    const ver = meta.data_version || 1;
-    const ec = meta.edit_count || 0;
-    const verStamp = `数据版本 v${ver}${ec ? ` · 含 ${ec} 处更正` : ' · 原始导入'}`;
+    const verStamp = Z.versionLabel(meta);
     const modeTag = hideScore ? '仅等级与相对强弱（零分零名次）' : (hideRank ? '仅含本人成绩（已隐藏名次）' : '仅含本人成绩（隐私保护版）');
     const hideEffectiveRank = hideRank || hideScore;
     return `<article class="student-card ${compact ? 'is-compact' : 'is-full'}">

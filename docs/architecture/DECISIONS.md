@@ -72,7 +72,9 @@ CSV 解码与 xlsx 打开。行为分裂：只有两条路径支持加密文件�
 
 **决策**：Python 为权威实现；前端镜像保留，由测试逐条比对学期表与正则表。凡确需双端实现的规则都按此方式登记。
 
-**防回归**：`tests/test_architecture.py::CrossLanguageContracts`。
+**防回归**：`tests/test_architecture.py::CrossLanguageContracts`（学期推断表、版本标签字面量、浏览器端版本标签唯一来源）。
+
+同类规则：版本标签 `exporter.version_label` ↔ `Z.versionLabel`（批次 8）。
 
 ## ADR-006 Excel 输出的统一外观、版本标签与导入模板（已采纳）
 

@@ -17,6 +17,10 @@ const cases = [
   [Z.option('<a>', '"x"', ''), '<option value="&lt;a&gt;">&quot;x&quot;</option>'],
   [Z.btn('复制', 'copy'), '<button class="btn secondary" data-action="copy" >复制</button>'],
   [Z.btn('保存', 'save', 'type="button"', 'primary'), '<button class="btn primary" data-action="save" type="button">保存</button>'],
+  // Same literals as tests/test_architecture.py::CrossLanguageContracts for exporter.version_label.
+  [Z.versionLabel({ data_version: 3, edit_count: 2 }), '数据版本 v3 · 含 2 处更正'],
+  [Z.versionLabel({ data_version: 1, edit_count: 0 }), '数据版本 v1 · 原始导入'],
+  [Z.versionLabel({}), '数据版本 v1 · 原始导入'],
 ];
 cases.forEach(([actual, expected], i) => assert.equal(actual, expected, `case ${i}`));
 console.log(`common formatters: ${cases.length} cases passed`);
