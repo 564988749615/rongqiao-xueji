@@ -43,6 +43,7 @@ tests/check.sh --ui            # 另加 5 套浏览器验收（需本机 Chrome 
 | E24 | 日志格式不一、失败行无路径、后台同步失败不可见 | server.py | ✅ 批次 13 |
 | E25 | 5 个浏览器脚本各自硬编码 Playwright 路径（3 种回退写法） | tests/*.cjs | ✅ 批次 14 |
 | E26 | 口径参数表文件格式（导出封装 + 导入解包）在 quick.js 与 leader-rules.js 各实现一次，快速出表侧缺形状校验 | web | ✅ 批次 15 |
+| E27 | 打印窗口外壳 5 份（打开、拦截提示 4 种措辞、写入、关闭） | web | ✅ 批次 16 |
 | E14 | 浏览器验收脚本腐化（2/4 在 HEAD 失败；quick 脚本默认端口写死） | tests/*.cjs | ✅ 批次 5 |
 
 ## 任务池（按价值/风险排序）
@@ -71,8 +72,7 @@ tests/check.sh --ui            # 另加 5 套浏览器验收（需本机 Chrome 
   均大幅改写 `web/leader.js`、`leader-brief.js`、`*.css`、`*.html`。`leader.js` 的 54 行超长单行重排、
   CSS 变量收敛、页面模块拆分等会与这些分支全面冲突，待选定设计方向后再做。本分支对 `web/` 的改动仅限
   批次 4/8 的单行绑定与替换，合并时冲突面很小。设计定稿后的前端任务（已清点，可直接开工）：
-  1) 打印窗口外壳 5 份平行实现（`common.printTables`、`leader-brief.openPrintWindow`、`leader-cards`、`leader-levels`、
-     `leader-print-studio` 各自 `window.open` + 内联 `@page`/A4 样式）→ 收敛为 `Z.openPrintWindow(title, pagesHTML, {landscape})`；
+  1) （外壳已在批次 16 完成）各打印文档的 A4/`@page` 基础样式是否统一为一套打印设计令牌——随设计方向决定；
   2) `leader.js` 54 行超长单行重排为可读函数；3) 页面内联色值收敛到 `common.css` 变量；4) P-3 成长卡单一渲染。
 - **P-3 学生成长卡双渲染。** 卡片数据由 `distribution.build_student_cards` 单一计算，但浏览器打印版（`leader-cards.js`）与 ZIP 单文件版（`distribution._render_standalone_student_card_html`）各自渲染同一卡片设计。合并需选定一种版式为准，属设计决策；与 P-1 一并处理。
 - **P-4 `build_class_brief` 1100 行单函数。** 接口简单、各分节顺序依赖共享局部变量，按 Ousterhout 的深模块观点暂不强拆；真实问题是 `all_classes` 时每班重复评估全年级比例（班数 × 考试数 × 3 次）。建议引入年级级上下文一次计算后复用——这是性能与结构的联合改造，待有性能诉求时实施。**已实测关闭**：22 班 × 6 场考试全班级班情 0.84 秒，本机场景无需改造。
@@ -168,3 +168,7 @@ tests/check.sh --ui            # 另加 5 套浏览器验收（需本机 Chrome 
 ### 批次 15 · 口径参数表文件格式归一
 - `Z.downloadRulesFile` / `Z.readRulesFile` 为唯一实现；命名空间标识（存储键、文件格式 id）单一所有者由架构测试检查（该检查首次运行即发现此重复）。
 - 契约 5 例；leader 冒烟脚本新增导出→导入往返（HEAD 与本分支均通过）。
+
+### 批次 16 · 打印窗口外壳
+- `Z.openPrintDocument(html, features)` 为唯一外壳；5 处调用方迁移。各打印文档内容与版式本身是不同产物，不合并（避免为形式统一而合并语义不同的概念）。
+- 防回归：`FrontendRules.test_print_windows_opened_only_by_common`。

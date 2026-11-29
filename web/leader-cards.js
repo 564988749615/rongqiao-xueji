@@ -249,14 +249,7 @@
   <div class="print-canvas">${pages.join('')}</div>
 </body></html>`;
 
-    const win = window.open('', '_blank', 'width=960,height=860');
-    if (!win) {
-      Z.notice('浏览器拦截了打印预览窗口，请允许本机弹窗后重试。', true);
-      return;
-    }
-    win.document.open();
-    win.document.write(doc);
-    win.document.close();
+    Z.openPrintDocument(doc, 'width=960,height=860');
   }
 
   function cardsDrawerHTML(analysis, defaultClass = '') {

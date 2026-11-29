@@ -1005,14 +1005,7 @@
   </script>
 </body></html>`;
 
-    const win = window.open('', '_blank', 'width=980,height=880');
-    if (!win) {
-      Z.notice('浏览器拦截了打印预览窗口，请允许本机弹窗后重试。', true);
-      return;
-    }
-    win.document.open();
-    win.document.write(doc);
-    win.document.close();
+    Z.openPrintDocument(doc, 'width=980,height=880');
   }
 
   function printSingleComparison(brief, filterMode = 'all', sortMode = 'rank') {

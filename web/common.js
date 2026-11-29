@@ -48,9 +48,14 @@
     downloadBlob(new Blob(['\ufeff'+content],{type:'text/csv;charset=utf-8'}),filename||`${table.title}.csv`);
     notice(`已下载 ${table.rows.length} 行数据。`);
   }
+  // Shell shared by every print preview: open a window, write the complete document, report blocked pop-ups.
+  function openPrintDocument(html, features='') {
+    const win=window.open('','_blank',features);
+    if(!win) {notice('打印窗口被浏览器拦截，请允许本页面打开新窗口后重试。',true); return null;}
+    win.document.open(); win.document.write(html); win.document.close();
+    return win;
+  }
   function printTables(tables,title,subtitle='') {
-    const win=window.open('','_blank');
-    if(!win) {notice('打印窗口被浏览器拦截，请允许此页面打开新窗口后重试。',true); return null;}
     const list=Array.isArray(tables)?tables:[tables];
     const maxCols=Math.max(0,...list.map(t=>(t.columns||[]).length));
     const landscape=maxCols>7;
@@ -86,7 +91,7 @@
       }
       return raw;
     };
-    win.document.write(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${escape(title)} · 融侨学迹</title><style>
+    return openPrintDocument(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${escape(title)} · 融侨学迹</title><style>
       *{box-sizing:border-box}
       body{margin:0;background:#eae8f2;color:#1e1b2e;font:11.5px/1.48 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;-webkit-print-color-adjust:exact;print-color-adjust:exact}
       .controls{position:sticky;top:0;z-index:20;background:#ffffff;border-bottom:1px solid #d9d4e5;padding:10px 24px;display:flex;align-items:center;justify-content:space-between;gap:14px;box-shadow:0 2px 10px rgba(30,27,46,.06)}
@@ -145,7 +150,6 @@
         </section>`;}).join('')}
       </div>
     </body></html>`);
-    win.document.close(); return win;
   }
   async function downloadWorkbook(analysis) {
     const response=await fetch('/api/export/xlsx',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({analysis})});
@@ -206,5 +210,5 @@
     });
   }
   const icons=name=>`<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${paths[name]||paths.file}</svg>`;
-  window.Z={api,upload,escape,num,signed,pct,fixed,versionLabel,option,btn,tableHTML,copyTable,downloadTable,printTables,downloadWorkbook,notice,icons,downloadBlob,fullMarkPresets,getFullMarkTemplate,setFullMarkTemplate,downloadRulesFile,readRulesFile,bindShutdown};
+  window.Z={api,upload,escape,num,signed,pct,fixed,versionLabel,option,btn,tableHTML,copyTable,downloadTable,printTables,downloadWorkbook,notice,icons,downloadBlob,fullMarkPresets,getFullMarkTemplate,setFullMarkTemplate,openPrintDocument,downloadRulesFile,readRulesFile,bindShutdown};
 })();

@@ -460,9 +460,7 @@
     <div class="foot">说明：组内按姓氏拼音排序，可用于课堂分层教学、分层作业与个别辅导。 ｜ ${e(Z.versionLabel(m))}</div>
   </div>
 </body></html>`;
-    const win = window.open('', '_blank', 'width=940,height=860');
-    if (!win) { Z.notice('浏览器拦截了打印预览窗口，请允许弹窗后重试。', true); return; }
-    win.document.open(); win.document.write(doc); win.document.close();
+    Z.openPrintDocument(doc, 'width=940,height=860');
   }
 
   window.LeaderLevels = {

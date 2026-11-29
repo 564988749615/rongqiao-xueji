@@ -287,12 +287,7 @@
   }
 
   function openPrintWindow(title, pagesHTML, landscape = true) {
-    const win = window.open('', '_blank');
-    if (!win) {
-      Z.notice('打印窗口被浏览器拦截，请允许本页面打开新窗口后重试。', true);
-      return null;
-    }
-    win.document.write(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${e(title)} · 融侨学迹</title><style>
+    return Z.openPrintDocument(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${e(title)} · 融侨学迹</title><style>
       *{box-sizing:border-box}
       body{margin:0;background:#eae8f2;color:#1e1b2e;font:11px/1.44 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;-webkit-print-color-adjust:exact;print-color-adjust:exact}
       .controls{position:sticky;top:0;z-index:30;background:#fff;padding:10px 24px;border-bottom:1px solid #d9d4e5;display:flex;align-items:center;justify-content:space-between;gap:14px;box-shadow:0 2px 10px rgba(30,27,46,.06)}
@@ -381,8 +376,6 @@
       </div>
       <div class="pages-wrap">${pagesHTML.map(p => `<section class="print-page">${p}</section>`).join('')}</div>
     </body></html>`);
-    win.document.close();
-    return win;
   }
 
   function printBriefs(briefs, kind, ratioMode = 'main') {

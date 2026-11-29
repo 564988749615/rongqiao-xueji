@@ -187,6 +187,10 @@ class FrontendRules(unittest.TestCase):
         self.assertEqual(shared, {}, 'A storage key / file format id must be owned by a single module.')
         self.assertTrue(owners, 'storage key scan found nothing; update the pattern')
 
+    def test_print_windows_opened_only_by_common(self):
+        found = [p.name for p in (ROOT / 'web').glob('*.js') if p.name != 'common.js' and 'window.open(' in p.read_text(encoding='utf-8')]
+        self.assertEqual(found, [], 'Use Z.openPrintDocument(html, features).')
+
     def test_playwright_resolved_in_one_place(self):
         found = [p.name for p in (ROOT / 'tests').glob('*.cjs')
                  if p.name != 'playwright.cjs' and 'node_modules/playwright' in p.read_text(encoding='utf-8')]
