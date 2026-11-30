@@ -36,7 +36,7 @@ HTTP 适配层   server.py        路由表 @route、请求解码 read_upload、
 ```
 页面控制器    leader.js（考试档案）  quick.js（快速出表）         —— 只被页面加载，不被依赖
                  │
-功能模块      leader-brief / cards / charts / edits / items / levels / multi / print-studio / prompts / rules / s3
+功能模块      leader-brief / cards / charts / edits / elite / items / levels / multi / print-studio / prompts / rules / s3
                  │                                              —— window.LeaderX，可依赖 Z 与其他功能模块
 公共层        common.js（window.Z）：请求、格式化、打印外壳、参数表文件、版本标签     —— 不依赖任何模块
 ```
@@ -72,6 +72,7 @@ HTTP 适配层   server.py        路由表 @route、请求解码 read_upload、
 | 学期 | `workbook.resolve_term`，保存时经 `store.canonical_dataset` 写入 | ADR-025；前端只显示，不推断 |
 | 前端格式化与请求 | `web/common.js`（`window.Z`） | |
 | 学生成长卡版式（打印与家长离线文件） | `web/leader-cards.js` | ADR-022 |
+| 优生追踪（数据 / 屏幕与每班一页打印） | `class_brief._elite_tracking` / `web/leader-elite.js` | 屏幕与打印共用 `pageHTML` 与 `CSS`，只写一次 |
 | 口径参数表文件格式 `rongqiao-rules` v1 | `Z.downloadRulesFile` / `Z.readRulesFile` | 用户可下载的文件，需保持兼容 |
 | 设计变量 | `web/common.css` | 见 DESIGN.md |
 

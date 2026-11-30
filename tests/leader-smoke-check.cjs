@@ -149,6 +149,23 @@ const exam2 = [
         );
       }
     }
+    // 优生追踪: tab renders and both print buttons open a one-page-per-class document without script errors.
+    await page.goto(`${base}/leader.html?exam=${encodeURIComponent(ids[1])}&view=brief`);
+    await page.locator('[data-action="brief-section"][data-section="elite"]').click();
+    await page.locator('.ep-page').first().waitFor();
+    if (!(await page.locator('.ep-page').innerText()).includes('本次优生'))
+      failures.push('elite tab: no 本次优生 section');
+    for (const action of ['print-elite-current', 'print-elite-report']) {
+      const [popup] = await Promise.all([
+        context.waitForEvent('page'),
+        page.locator(`[data-action="${action}"]`).click(),
+      ]);
+      popup.on('pageerror', err => failures.push(`popup ${action}: ${err.message}`));
+      await popup.waitForLoadState();
+      if (!(await popup.locator('.ep-page').count())) failures.push(`${action}: no pages`);
+      await popup.close();
+    }
+    console.log('PASS elite tracking tab and prints');
     // Parents' card package is zipped in the browser (ADR-022).
     await page.goto(`${base}/leader.html?exam=${encodeURIComponent(ids[1])}&view=brief`);
     await page.locator('details.print-menu > summary').first().click();

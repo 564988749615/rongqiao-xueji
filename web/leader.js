@@ -2856,6 +2856,27 @@
       window.LeaderPrintStudio.printDeclineReport(res.briefs || [], { defaultFocusOnly: true });
       return;
     },
+    'print-elite-current': async () => {
+      if (!S.brief) return;
+      markExported();
+      window.LeaderElite.print([S.brief]);
+      return;
+    },
+    'print-elite-report': async () => {
+      const examId = S.brief?.meta?.exam_id || S.examId;
+      if (!examId) return;
+      const payload = {
+        exam_id: examId,
+        all_classes: true,
+        high_ratio: S.briefHighRatio,
+        main_ratio: S.briefMainRatio,
+      };
+      if (S.briefCompareExamId && S.briefCompareExamId !== examId) payload.compare_exam_id = S.briefCompareExamId;
+      const res = await Z.api('/api/class-brief', payload);
+      markExported();
+      window.LeaderElite.print(res.briefs || []);
+      return;
+    },
     'print-decline-current': async () => {
       if (!S.brief || !window.LeaderPrintStudio?.printDeclineReport) return;
       markExported();

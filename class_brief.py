@@ -2234,6 +2234,86 @@ def _student_levers(c: _ClassContext, baseline, persistent_by_student, student_c
     return student_levers, (up_count, same_count, down_count), flow_pair_counts
 
 
+_ELITE_TREND_EXAMS = 4  # exams shown in each weak subject's tier trend (current one included)
+_ELITE_WEAK_SUBJECTS = 2
+
+
+def _elite_status(prev_level: str | None, curr_level: str | None, elite: list[str], index: dict) -> str:
+    if prev_level is None:
+        return "本次优生" if curr_level in elite else "无上次成绩"
+    if curr_level not in elite:
+        return f"掉出优生（{prev_level}→{curr_level or '缺考'}）"
+    if prev_level not in elite:
+        return "新进优生"
+    if index[curr_level] < index[prev_level]:
+        return f"升入{curr_level}"
+    if index[curr_level] > index[prev_level]:
+        return f"退至{curr_level}"
+    return f"保持{curr_level}"
+
+
+def _elite_tracking(c: _ClassContext, baseline: dict) -> dict:
+    """优生追踪: this exam's total-score A tiers (A1/A2…) plus last time's A-tier students who fell out,
+    each with rank movement and the tier trend of their weakest subjects."""
+    elite = list(c.a_tiers)
+    index = {label: i for i, label in enumerate(c.tiers)}
+    tiers = [{"label": t, "cum_pct": c.tier_cum_pct.get(t)} for t in elite]
+    base = baseline.get("exam")
+    base_by_id = baseline["by_id"] if base is not None else {}
+    trend_exams = c.grade_exams[: c.target_index + 1][-_ELITE_TREND_EXAMS:]
+    trend_maps = [(info["name"], {s["id"]: s for s in ana["students"] if s.get("eligible")}) for info, ana, _ in trend_exams]
+
+    def entry(cs: dict) -> dict:
+        ps = base_by_id.get(cs["id"]) if cs.get("identity_reliable") else None
+        prev_level = (ps.get("levels") or {}).get("总分") if ps else None
+        curr_level = (cs.get("levels") or {}).get("总分")
+        weak = []
+        for w in (cs.get("weak") or [])[:_ELITE_WEAK_SUBJECTS]:  # engine's weak list is already weakest-first
+            sub = w["subject"]
+            trend = [
+                {"exam": name, "level": (by_id[cs["id"]].get("levels") or {}).get(sub)}
+                for name, by_id in trend_maps
+                if cs["id"] in by_id and (by_id[cs["id"]].get("levels") or {}).get(sub)
+            ]
+            weak.append({"subject": sub, "score": w.get("score"), "rank": w.get("rank"), "gap": w.get("gap"), "trend": trend})
+        rank_change = (ps["rank"] - cs["rank"]) if ps and ps.get("rank") and cs.get("rank") else None
+        return {
+            "id": cs["id"], "name": cs["name"], "class_rank": cs.get("class_rank"),
+            "prev_level": prev_level, "curr_level": curr_level,
+            "prev_rank": ps.get("rank") if ps else None, "curr_rank": cs.get("rank"),
+            "prev_total": ps.get("total") if ps else None, "curr_total": cs.get("total"),
+            "rank_change": rank_change,
+            "status": _elite_status(prev_level, curr_level, elite, index),
+            "weak": weak,
+        }
+
+    rows = [entry(cs) for cs in c.curr_cls_active]
+    elites = sorted((r for r in rows if r["curr_level"] in elite), key=lambda r: r["curr_rank"] or 10**9)
+    dropped = sorted(
+        (r for r in rows if r["prev_level"] in elite and r["curr_level"] not in elite),
+        key=lambda r: r["prev_rank"] or 10**9,
+    )
+    count = Counter(r["curr_level"] for r in elites)
+    prev_count = Counter(r["prev_level"] for r in rows if r["prev_level"] in elite)
+    return {
+        "available": bool(elite),
+        "tiers": tiers,
+        "compare_exam": baseline["info"],
+        "trend_exams": [name for name, _ in trend_maps],
+        "elites": elites,
+        "dropped": dropped,
+        "summary": {
+            "by_tier": [{"label": t, "count": count.get(t, 0), "prev_count": prev_count.get(t, 0) if base else None} for t in elite],
+            "total": len(elites),
+            "prev_total": sum(prev_count.values()) if base else None,
+            "new_in": sum(1 for r in elites if r["status"] == "新进优生"),
+            "dropped": len(dropped),
+            "up": sum(1 for r in elites if (r["rank_change"] or 0) > 0),
+            "down": sum(1 for r in elites if (r["rank_change"] or 0) < 0),
+        },
+    }
+
+
 def build_class_brief(
     grade_exams: list[tuple[dict, dict, dict]],
     target_exam_id: str,
@@ -2342,6 +2422,7 @@ def build_class_brief(
         "vs_prev": vs_prev,
         "total_tiers": total_tiers,
         "student_warnings": student_warnings,
+        "elite_tracking": _elite_tracking(c, baseline),
         "subject_diagnosis": subject_diagnosis,
         "flow": flow,
         "action_lists": {

@@ -1193,9 +1193,11 @@
         ? studentsHTML
         : section === 'levels'
           ? levelsHTML
-          : section === 'templates'
-            ? templatesHTML
-            : overviewHTML;
+          : section === 'elite'
+            ? window.LeaderElite.tabHTML(brief)
+            : section === 'templates'
+              ? templatesHTML
+              : overviewHTML;
 
     return `<div class="brief-workspace">
       ${buildClassQueueHTML(brief, state)}
@@ -1239,6 +1241,7 @@
             <button type="button" role="tab" aria-selected="${section === 'overview'}" data-action="brief-section" data-section="overview" class="${section === 'overview' ? 'active' : ''}">班情总览${warnTotal ? `<em class="is-danger">预警 ${warnTotal}</em>` : ''}</button>
             <button type="button" role="tab" aria-selected="${section === 'students'}" data-action="brief-section" data-section="students" class="${section === 'students' ? 'active' : ''}">学生对比与名单<em>${compCount}</em></button>
             <button type="button" role="tab" aria-selected="${section === 'levels'}" data-action="brief-section" data-section="levels" class="${section === 'levels' ? 'active' : ''}">等级与 ABC${slideCount ? `<em class="is-warn">预警 ${slideCount}</em>` : ''}</button>
+            <button type="button" role="tab" aria-selected="${section === 'elite'}" data-action="brief-section" data-section="elite" class="${section === 'elite' ? 'active' : ''}">优生追踪${brief.elite_tracking?.summary?.dropped ? `<em class="is-danger">掉出 ${brief.elite_tracking.summary.dropped}</em>` : ''}</button>
             <button type="button" role="tab" aria-selected="${section === 'templates'}" data-action="brief-section" data-section="templates" class="${section === 'templates' ? 'active' : ''}">传统打印预览</button>
           </div>
         </header>
