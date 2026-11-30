@@ -60,11 +60,13 @@ tables至少：scores排名、abc等级、levels六等级、effective有效分�
 - `GET /api/teachers?exam_id=...` -> {exam_id,teachers:[{exam_id,class,homeroom,subjects}]}；读取考试任课教师配置。
 - `POST /api/teachers` {exam_id,rows:[{class,homeroom,subjects}]} -> 保存当前考试任课教师配置。
 - `POST /api/teachers/import` {filename,content(base64),exam_id?,grade?} -> 解析《教师基本信息》Excel/CSV 并按考试名称自动匹配多场考试。
+- `GET /api/class-targets?grade=初2028届` -> {grade,rank_line:170,classes:{"01":{top,a1}}}；班级目标（前N名人数、总分A1人数），未设为 null。
+- `POST /api/class-targets` {grade,rank_line,classes:{班级:{top?,a1?}}} -> 保存该届班级目标（随备份）；优生追踪据此显示“本次/上次/目标”。
 - `GET /api/key-students?grade=初2028届` -> {grade,exam:{id,name}|null,items:[{id,grade,class_name,name,student_no,note,matched,student_id,matched_class,how}]}；年级重点人头名单，并与该届最近一次考试匹配（学号 → 班级+姓名 → 全年级唯一姓名，重名不猜）。
 - `POST /api/key-students` {grade,items:[{class,name,student_no?,note?}]} 或 {grade,text:"01 张三\n02 李四"} -> {added}；单个添加或粘贴添加，同学号或同班同名自动去重。
 - `POST /api/key-students/import` {grade,filename,content(base64)} -> {added}；从 Excel/CSV（列：班级、姓名，可选学号、备注）一键导入。
 - `POST /api/key-students/delete` {grade,ids:[...]} 或 {grade,all:true} -> {deleted}。
-- `POST /api/class-brief` {exam_id,class?,high_ratio?:0.2,main_ratio?:0.4,all_classes?:boolean} -> 生成20%/40%双线班情诊断、谈话要点、同师跨班对比、分层流动、临界与单科短板名单与三套打印模板数据（`meta` 含 `data_version`、`edit_count`、`scope_change`）；`student_warnings` 为统一预警（ADR-027）；`elite_tracking` 为优生追踪（`key_extra` 为本班非优生的重点人头，行内 `is_key` 标出重点人头）：本次总分 A 档学生与本次掉出 A 档的上次优生，含名次进退与 2 门薄弱学科的档位走势。
+- `POST /api/class-brief` {exam_id,class?,high_ratio?:0.2,main_ratio?:0.4,all_classes?:boolean} -> 生成20%/40%双线班情诊断、谈话要点、同师跨班对比、分层流动、临界与单科短板名单与三套打印模板数据（`meta` 含 `data_version`、`edit_count`、`scope_change`）；`student_warnings` 为统一预警（ADR-027）；`elite_tracking` 为优生追踪（`overview` 含前N名/A1 目标对比、总分等级人数、各科 A 档升降与对优生的贡献；`key_extra` 为本班非优生的重点人头，行内 `is_key` 标出重点人头）：本次总分 A 档学生与本次掉出 A 档的上次优生，含名次进退与 2 门薄弱学科的档位走势。
 - `POST /api/export/xlsx` {analysis} -> XLSX二进制（含数据版本与更正条数标注）。
 - `GET /api/backup` -> JSON备份下载（`version: 2`，含全部已保存考试、规则、备注、教师配置与 `score_edits` 更正记录；恢复向下兼容 `version: 1`）。
 - `POST /api/restore` {backup,mode?} -> {count,...}; 验证版本和结构后按ID幂等合并，云端/本地 `score_edits` 按记录 ID 合并且遵循撤销不可逆原则，不清除现有数据。

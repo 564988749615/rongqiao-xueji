@@ -73,8 +73,8 @@
     brief: null,
     briefClass: '',
     briefSection: saved.briefSection || 'overview',
-    eliteView: saved.eliteView === 'leader' ? 'leader' : 'teacher',
-    eliteScope: ['elite', 'key', 'both'].includes(saved.eliteScope) ? saved.eliteScope : 'elite',
+    eliteView: saved.eliteView === 'teacher' ? 'teacher' : 'leader',
+    eliteScope: ['auto', 'elite', 'key', 'both'].includes(saved.eliteScope) ? saved.eliteScope : 'auto',
     briefDivergeMode: 'main',
     overviewGrade: '',
     overviewHeatmapAll: false,
@@ -2895,12 +2895,12 @@
       return;
     },
     'elite-view': async target => {
-      S.eliteView = target.dataset.view === 'leader' ? 'leader' : 'teacher';
+      S.eliteView = target.dataset.view === 'teacher' ? 'teacher' : 'leader';
       persist();
       renderBrief();
     },
     'elite-scope': async target => {
-      S.eliteScope = target.dataset.scope || 'elite';
+      S.eliteScope = target.dataset.scope || 'auto';
       persist();
       renderBrief();
     },
@@ -2908,6 +2908,40 @@
       S.keyConfirmClear = false;
       if (target.dataset.grade) S.keyGrade = target.dataset.grade;
       await openKeyStudents(Boolean(target.dataset.grade));
+    },
+    'open-class-targets': async () => {
+      const grade = S.brief?.meta?.grade || metadata().grade;
+      const data = await Z.api('/api/class-targets?grade=' + encodeURIComponent(grade));
+      S.keyGrade = data.grade;
+      const classes = S.analysis?.classes || S.brief?.meta?.classes || [];
+      openDrawer('班级目标', data.grade, window.LeaderElite.targetsDrawerHTML(data, classes), 'class-targets');
+    },
+    'save-class-targets': async () => {
+      const classes = {};
+      document.querySelectorAll('[data-target-class]').forEach(input => {
+        const cls = input.dataset.targetClass;
+        classes[cls] = classes[cls] || {};
+        classes[cls][input.dataset.targetKind] = input.value === '' ? null : Number(input.value);
+      });
+      try {
+        await Z.api('/api/class-targets', {
+          grade: S.keyGrade,
+          rank_line: Number($('target-rank-line').value),
+          classes,
+        });
+      } catch (err) {
+        const box = $('class-targets-error');
+        if (!box) throw err;
+        box.textContent = err.message;
+        box.hidden = false;
+        return;
+      }
+      closeDrawer();
+      Z.notice('班级目标已保存。');
+      if (S.view === 'brief') {
+        await loadBrief();
+        renderBrief();
+      }
     },
     'key-import': async () => {
       $('key-students-file')?.click();

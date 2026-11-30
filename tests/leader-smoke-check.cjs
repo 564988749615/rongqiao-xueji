@@ -154,7 +154,7 @@ const exam2 = [
     await page.locator('[data-action="brief-section"][data-section="elite"]').click();
     await page.locator('.ep-page').first().waitFor();
     const eliteText = await page.locator('.ep-page').innerText();
-    for (const part of ['逐人标注', '优生追踪'])
+    for (const part of ['较上次优生与学科升降', '总分等级人数变化'])
       if (!eliteText.includes(part)) failures.push(`elite tab: missing ${part}`);
     for (const action of ['print-elite-current', 'print-elite-report']) {
       const [popup] = await Promise.all([
@@ -174,8 +174,14 @@ const exam2 = [
     await page.locator('[data-action="close-drawer"]').first().click();
     await page.locator('[data-action="elite-scope"][data-scope="key"]').click();
     await page.locator('.ep-page').first().waitFor();
-    await page.locator('[data-action="elite-view"][data-view="leader"]').click();
-    await page.locator('.ep-page').getByText('学科短板').waitFor();
+    await page.locator('.ep-page').getByText('重点人头升降').waitFor();
+    await page.locator('[data-action="elite-view"][data-view="teacher"]').click();
+    await page.locator('.ep-page').getByText('优生与重点人头（教师版）').waitFor();
+    // 班级目标: set the first class's 前N名 target and see it on the page.
+    await page.locator('[data-action="open-class-targets"]').click();
+    await page.locator('[data-target-kind="top"]').first().fill('3');
+    await page.locator('[data-action="save-class-targets"]').click();
+    await page.locator('.ep-target').first().getByText('目标').waitFor();
     console.log('PASS elite tracking tab and prints');
     // Parents' card package is zipped in the browser (ADR-022).
     await page.goto(`${base}/leader.html?exam=${encodeURIComponent(ids[1])}&view=brief`);

@@ -48,6 +48,7 @@ def build_backup() -> dict:
         teachers=teachers,
         score_edits=score_edits,
         key_students=key_students,  # optional in readers: older snapshots have none
+        class_targets=store.settings_with_prefix(store.CLASS_TARGETS_PREFIX),  # optional, like key_students
         default_rules=store.get_setting(DEFAULT_RULES_KEY),
         default_rules_updated_at=def_row['updated_at'] if def_row else '',
     )
@@ -310,12 +311,27 @@ def restore_backup(backup: dict, *, mode: str = 'append_only') -> dict:
                 store.set_setting(DEFAULT_RULES_KEY, cleaned_def, updated_at=cloud_def_upd, conn=conn)
                 stats['default_rules_updated'] = True
 
-    # 重点人头 (optional in snapshots): add entries the local cohort list lacks; runs after the main transaction.
+    stats.update(_restore_cohort_lists(backup, smart))
+    return dict(count=stats['exams_added'] + stats['exams_updated'], **stats)
+
+def _restore_cohort_lists(backup: dict, smart: bool) -> dict:
+    """Optional per-cohort lists (class targets, 重点人头); older snapshots have neither. Runs after the main
+    transaction because the store helpers open their own connection."""
+    local_targets = {x['key']: x['updated_at'] for x in store.settings_with_prefix(store.CLASS_TARGETS_PREFIX)}
+    targets_updated = 0
+    for item in backup.get('class_targets') or []:
+        key = str(item.get('key') or '') if isinstance(item, dict) else ''
+        if not key.startswith(store.CLASS_TARGETS_PREFIX) or not isinstance(item.get('value'), dict):
+            continue
+        if key not in local_targets or (smart and str(item.get('updated_at') or '') > str(local_targets[key] or '')):
+            store.set_setting(key, item['value'], updated_at=str(item.get('updated_at') or '') or None)
+            targets_updated += 1
+    # 重点人头: add entries the local cohort list lacks.
     by_grade: dict[str, list[dict]] = {}
     for item in backup.get('key_students') or []:
         if isinstance(item, dict) and item.get('grade') and item.get('name') and item.get('id'):
             by_grade.setdefault(str(item['grade']), []).append(item)
-    stats['key_students_added'] = sum(
+    key_added = sum(
         store.add_key_students(grade, items, ids=[str(i['id']) for i in items]) for grade, items in by_grade.items()
     )
-    return dict(count=stats['exams_added'] + stats['exams_updated'], **stats)
+    return {'class_targets_updated': targets_updated, 'key_students_added': key_added}

@@ -53,6 +53,7 @@ from workbook import (
     parse_score_edits_file,
     parse_subject_supplement_file,
     parse_teachers_workbook,
+    normalize_class,
     normalize_grade,
     parse_workbook,
     subject_sort_key,
@@ -474,6 +475,14 @@ def get_student_profile(req):
         _analyses(req.arg('grade'), newest_first=False), notes,
         student_id=student_id, name=name, class_name=req.arg('class'),
     )
+
+
+@route('GET', r'/api/class-targets')
+def get_class_targets(req):
+    grade = normalize_grade(req.arg('grade'))
+    if not grade:
+        raise ValueError('请先选择届别。')
+    return dict(grade=grade, **store.get_class_targets(grade))
 
 
 @route('GET', r'/api/key-students')
@@ -969,6 +978,41 @@ def _key_grade(payload: dict) -> str:
     return grade
 
 
+def _target_number(value, label: str):
+    if value in (None, ''):
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise ValueError(f'{label}应为人数。')
+    try:
+        number = int(float(value))
+    except ValueError as exc:
+        raise ValueError(f'{label}应为人数。') from exc
+    if not 0 <= number <= 2000:
+        raise ValueError(f'{label}应在 0 至 2000 之间。')
+    return number
+
+
+@route('POST', r'/api/class-targets')
+def post_class_targets(req):
+    """Save a cohort's class targets: {grade, rank_line, classes: {class: {top, a1}}} (blank = no target)."""
+    grade = _key_grade(req.payload)
+    rank_line = _target_number(req.payload.get('rank_line'), '名次线')
+    if not rank_line:
+        raise ValueError('名次线应为大于 0 的整数，例如 170。')
+    raw = req.payload.get('classes') or {}
+    if not isinstance(raw, dict):
+        raise ValueError('班级目标格式不正确。')
+    classes = {}
+    for cls, item in raw.items():
+        cls = normalize_class(cls)
+        if cls and isinstance(item, dict):
+            classes[cls] = {'top': _target_number(item.get('top'), f'{cls}班前{rank_line}名目标'),
+                            'a1': _target_number(item.get('a1'), f'{cls}班A1目标')}
+    store.set_class_targets(grade, {'rank_line': rank_line, 'classes': classes})
+    invalidate_cache()
+    return dict(grade=grade, **store.get_class_targets(grade))
+
+
 @route('POST', r'/api/key-students')
 def post_key_students(req):
     """Add 重点人头: `items` [{class, name, student_no?, note?}] (single add) or pasted `text`."""
@@ -1071,6 +1115,7 @@ def post_class_brief(req):
         main_ratio=_float_or_none(req.payload.get('main_ratio')),
         compare_exam_id=str(req.payload.get('compare_exam_id') or '').strip() or None,
         key_ids={m['student_id'] for m in key_matches if m['matched']},
+        targets=store.get_class_targets(grade_exams[-1][0]['grade']),
     )
     if req.payload.get('all_classes'):
         return dict(briefs=[build_class_brief(grade_exams, exam_id, cls, **options) for cls in target_analysis['classes']])
