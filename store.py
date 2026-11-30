@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import uuid
 from typing import Iterable
 
 from workbook import exam_chronology_key, normalize_class, normalize_grade, resolve_term, term_conflict
@@ -122,6 +123,16 @@ def init_db() -> None:
             updated_at TEXT NOT NULL,
             PRIMARY KEY (exam_id, subject)
           );
+          CREATE TABLE IF NOT EXISTS key_students (
+            id TEXT PRIMARY KEY,
+            grade TEXT NOT NULL,
+            class_name TEXT NOT NULL DEFAULT '',
+            name TEXT NOT NULL,
+            student_no TEXT NOT NULL DEFAULT '',
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+          );
+          CREATE INDEX IF NOT EXISTS idx_key_students_grade ON key_students(grade);
         ''')
         existing_cols = {row['name'] for row in conn.execute('PRAGMA table_info(exams)').fetchall()}
         for col_name, col_def in _EXAM_META_COLUMNS:
@@ -280,7 +291,7 @@ def list_exam_summaries(*, archived: bool = False) -> list[dict]:
 
 
 def all_rows(conn: sqlite3.Connection, table: str, order: str = '') -> list[sqlite3.Row]:
-    if table not in ('exams', 'notes', 'teachers', 'score_edits'):
+    if table not in ('exams', 'notes', 'teachers', 'score_edits', 'key_students'):
         raise ValueError(table)
     return conn.execute(f'SELECT * FROM {table}{" ORDER BY " + order if order else ""}').fetchall()
 
@@ -551,3 +562,52 @@ def save_item_analysis(conn, exam_id: str, subject: str, filename: str, dataset:
 
 def delete_item_analysis(conn, exam_id: str, subject: str) -> None:
     conn.execute('DELETE FROM item_analyses WHERE exam_id=? AND subject=?', (exam_id, subject))
+
+
+# ---------------------------------------------------------------- 年级重点人头
+
+def key_students(grade: str) -> list[dict]:
+    """Saved 重点人头 entries of one cohort, in entry order."""
+    with db() as conn:
+        rows = conn.execute(
+            'SELECT * FROM key_students WHERE grade=? ORDER BY class_name, created_at, rowid', (normalize_grade(grade),)
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def add_key_students(grade: str, items: Iterable[dict], *, created_at: str | None = None, ids: Iterable[str] | None = None) -> int:
+    """Insert entries not yet on the cohort list (same 学号, or same 班级+姓名); returns how many were added."""
+    grade = normalize_grade(grade)
+    timestamp = created_at or now()
+    id_iter = iter(ids) if ids is not None else None
+    added = 0
+    with db() as conn:
+        existing = conn.execute('SELECT class_name, name, student_no FROM key_students WHERE grade=?', (grade,)).fetchall()
+        seen = {('no', r['student_no']) for r in existing if r['student_no']} | {('cn', r['class_name'], r['name']) for r in existing}
+        for item in items:
+            name = str(item.get('name') or '').strip()
+            if not name:
+                continue
+            cls = normalize_class(item.get('class') or item.get('class_name') or '')
+            no = str(item.get('student_no') or '').strip()
+            keys = {('cn', cls, name)} | ({('no', no)} if no else set())
+            entry_id = next(id_iter) if id_iter is not None else uuid.uuid4().hex
+            if keys & seen:
+                continue
+            seen |= keys
+            conn.execute(
+                'INSERT OR IGNORE INTO key_students(id, grade, class_name, name, student_no, note, created_at) VALUES(?,?,?,?,?,?,?)',
+                (entry_id, grade, cls, name[:40], no[:40], str(item.get('note') or '')[:100], timestamp),
+            )
+            added += 1
+    return added
+
+
+def delete_key_students(grade: str, ids: Iterable[str] | None = None) -> int:
+    """Delete the given entries of a cohort, or the whole cohort list when `ids` is None."""
+    grade = normalize_grade(grade)
+    with db() as conn:
+        if ids is None:
+            return conn.execute('DELETE FROM key_students WHERE grade=?', (grade,)).rowcount
+        return sum(conn.execute('DELETE FROM key_students WHERE grade=? AND id=?', (grade, str(i))).rowcount for i in ids)
+

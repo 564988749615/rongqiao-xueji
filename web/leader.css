@@ -1728,3 +1728,20 @@ body.presenting main { font-size: calc(100% * var(--present-zoom, 1)); }
   margin-top: 12px;
 }
 
+/* 年级重点人头 drawer */
+.key-drawer h3 {
+  margin: 18px 0 8px;
+  font-size: 15px;
+}
+.key-drawer textarea {
+  width: 100%;
+  min-height: 96px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  font: inherit;
+}
+.key-drawer .form-actions {
+  margin-top: 8px;
+}
+

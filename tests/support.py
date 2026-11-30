@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import server  # noqa: E402
 import store  # noqa: E402
 
-_TABLES_CHILD_FIRST = ('item_analyses', 'score_edits', 'teachers', 'notes', 'exams', 'settings')
+_TABLES_CHILD_FIRST = ('item_analyses', 'score_edits', 'teachers', 'notes', 'key_students', 'exams', 'settings')
 
 
 class _QuietHandler(server.Handler):

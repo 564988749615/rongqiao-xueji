@@ -37,6 +37,7 @@ def build_backup() -> dict:
         notes = [dict(r) for r in store.all_rows(conn, 'notes')]
         teachers = [dict(r) for r in store.all_rows(conn, 'teachers')]
         score_edits = [dict(r) for r in store.all_rows(conn, 'score_edits', 'created_at, rowid')]
+        key_students = [dict(r) for r in store.all_rows(conn, 'key_students', 'grade, created_at, rowid')]
         def_row = store.get_setting_row(conn, DEFAULT_RULES_KEY)
     return dict(
         format=FORMAT,
@@ -46,6 +47,7 @@ def build_backup() -> dict:
         notes=notes,
         teachers=teachers,
         score_edits=score_edits,
+        key_students=key_students,  # optional in readers: older snapshots have none
         default_rules=store.get_setting(DEFAULT_RULES_KEY),
         default_rules_updated_at=def_row['updated_at'] if def_row else '',
     )
@@ -308,4 +310,12 @@ def restore_backup(backup: dict, *, mode: str = 'append_only') -> dict:
                 store.set_setting(DEFAULT_RULES_KEY, cleaned_def, updated_at=cloud_def_upd, conn=conn)
                 stats['default_rules_updated'] = True
 
+    # 重点人头 (optional in snapshots): add entries the local cohort list lacks; runs after the main transaction.
+    by_grade: dict[str, list[dict]] = {}
+    for item in backup.get('key_students') or []:
+        if isinstance(item, dict) and item.get('grade') and item.get('name') and item.get('id'):
+            by_grade.setdefault(str(item['grade']), []).append(item)
+    stats['key_students_added'] = sum(
+        store.add_key_students(grade, items, ids=[str(i['id']) for i in items]) for grade, items in by_grade.items()
+    )
     return dict(count=stats['exams_added'] + stats['exams_updated'], **stats)

@@ -1048,3 +1048,63 @@ def parse_subject_supplement_file(
         "unmatched_count": len(unmatched),
         "preview": preview,
     }
+
+
+# ---------------------------------------------------------------- 年级重点人头名单
+
+KEY_NOTE_HEADERS = frozenset({"备注", "说明", "类别", "层次"})
+_KEY_HEADER_WORDS = ("班级", "姓名", "学号")
+
+
+def _key_item(cls: Any, name: Any, student_no: Any = "", note: Any = "") -> dict | None:
+    name = _text(name)
+    if not name:
+        return None
+    return {"class": normalize_class(cls) if _text(cls) else "", "name": name[:40],
+            "student_no": _text(student_no)[:40], "note": _text(note)[:100]}
+
+
+def parse_key_students_rows(rows: list[list[Any]]) -> list[dict]:
+    """Key-student list from a table: header row with 姓名 (+ optional 班级/学号/备注) in the first 10 rows."""
+    for index, row in enumerate(rows[:10]):
+        cols: dict[str, int] = {}
+        for col, cell in enumerate(row[:MAX_COLUMNS]):
+            key = header_key(cell)
+            if key in CLASS_HEADERS:
+                cols.setdefault("class", col)
+            elif key in NAME_HEADERS:
+                cols.setdefault("name", col)
+            elif key in ID_HEADERS or key in EXAM_ID_HEADERS:
+                cols.setdefault("id", col)
+            elif key in KEY_NOTE_HEADERS:
+                cols.setdefault("note", col)
+        if "name" in cols:
+            def get(r, field):
+                col = cols.get(field)
+                return r[col] if col is not None and col < len(r) else ""
+            items = [_key_item(get(r, "class"), get(r, "name"), get(r, "id"), get(r, "note")) for r in rows[index + 1:]]
+            return [x for x in items if x]
+    raise ValueError("没有找到「姓名」列。请使用重点人头模板，至少包含「班级」「姓名」两列（可加「学号」「备注」）。")
+
+
+def parse_key_students_text(text: str) -> list[dict]:
+    """Pasted lines such as '01 张三', '2班 李四 20280101', '王五 03', '04，赵六，备注' (header line skipped)."""
+    items = []
+    for line in str(text or "").splitlines():
+        tokens = [t for t in re.split(r"[\t,，、;；\s　]+", line.strip()) if t]
+        if not tokens or all(any(w in t for w in _KEY_HEADER_WORDS) for t in tokens[:2]):
+            continue
+        cls = next((t for t in tokens if re.fullmatch(r"\d{1,2}班?", t)), "")
+        student_no = next((t for t in tokens if re.fullmatch(r"\d{5,}", t)), "")
+        rest = [t for t in tokens if t not in (cls, student_no)]
+        if not rest:
+            continue
+        item = _key_item(cls, rest[0], student_no, " ".join(rest[1:]))
+        if item:
+            items.append(item)
+    return items
+
+
+def parse_key_students_file(content: bytes, filename: str) -> list[dict]:
+    """Key-student list from an uploaded .xlsx/.csv (first sheet / the CSV)."""
+    return parse_key_students_rows(read_rows(content, filename, label="重点人头名单"))

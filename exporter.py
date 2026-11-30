@@ -156,6 +156,20 @@ def export_workbook(analysis: dict) -> bytes:
 # Each template must round-trip through its parser (tests/test_templates.py).
 
 IMPORT_TEMPLATES = MappingProxyType({
+    'key-students': dict(
+        filename='融侨学迹_年级重点人头模板.xlsx',
+        sheet='重点人头',
+        headers=['班级', '姓名', '学号', '备注'],
+        samples=[['01', '示例同学甲', '20280101', '冲A1'], ['02', '示例同学乙', '', '家长重点关注']],
+        widths=[10, 14, 16, 24],
+        guide=[
+            '融侨学迹 · 年级重点人头名单填写说明',
+            '1. 必填：「姓名」；建议同时填「班级」。有「学号」时按学号匹配，最准确。',
+            '2. 没有学号时按“班级+姓名”匹配；只有姓名时，仅当全年级没有重名才会匹配。',
+            '3. 「备注」可写关注原因，如“冲A1”“家长重点关注”。',
+            '4. 正式导入前请删除示例行。也可以在软件里直接粘贴“班级 姓名”多行，或逐个添加。',
+        ],
+    ),
     'scores': dict(
         filename='融侨学迹_成绩导入模板.xlsx',
         sheet='原始成绩（示例）',

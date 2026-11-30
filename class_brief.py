@@ -2356,7 +2356,7 @@ def _elite_focus(elites: list[dict], dropped: list[dict], index: dict, talk_drop
     return focus, [r for r in elites if not needs_talk(r)]
 
 
-def _elite_tracking(c: _ClassContext, baseline: dict) -> dict:
+def _elite_tracking(c: _ClassContext, baseline: dict, key_ids: set[str] | None = None) -> dict:
     """优生追踪 (leader view): this exam's total-score A tiers plus last time's A-tier students who fell out —
     headline, subject gaps per teacher, who to talk to, and the stable list."""
     elite = list(c.a_tiers)
@@ -2367,7 +2367,9 @@ def _elite_tracking(c: _ClassContext, baseline: dict) -> dict:
     trend_exams = c.grade_exams[: c.target_index + 1][-_ELITE_TREND_EXAMS:]
     trend_maps = [(info["name"], {s["id"]: s for s in ana["students"] if s.get("eligible")}) for info, ana, _ in trend_exams]
 
-    rows = [_elite_entry(c, cs, base_by_id, trend_maps, elite, index) for cs in c.curr_cls_active]
+    key_ids = key_ids or set()
+    rows = [{**_elite_entry(c, cs, base_by_id, trend_maps, elite, index), "is_key": cs["id"] in key_ids}
+            for cs in c.curr_cls_active]
     elites = sorted((r for r in rows if r["curr_level"] in elite), key=lambda r: r["curr_rank"] or 10**9)
     dropped = sorted(
         (r for r in rows if r["prev_level"] in elite and r["curr_level"] not in elite),
@@ -2388,6 +2390,10 @@ def _elite_tracking(c: _ClassContext, baseline: dict) -> dict:
         "elites": elites,
         "groups": groups,
         "dropped": dropped,
+        # 年级重点人头 of this class who are neither elites nor fell out of them (teacher view lists them too).
+        "key_extra": sorted((r for r in rows if r["is_key"] and r["curr_level"] not in elite and r["prev_level"] not in elite),
+                            key=lambda r: r["curr_rank"] or 10**9),
+        "key_count": sum(1 for r in rows if r["is_key"]),
         "focus": focus,
         "stable": stable,
         "subject_gaps": subject_gaps,
@@ -2418,6 +2424,7 @@ def build_class_brief(
     high_ratio: float | None = None,
     main_ratio: float | None = None,
     compare_exam_id: str | None = None,
+    key_ids: set[str] | None = None,
 ) -> dict:
     """Build a complete dual-line class brief from real saved exam analyses.
 
@@ -2518,7 +2525,7 @@ def build_class_brief(
         "vs_prev": vs_prev,
         "total_tiers": total_tiers,
         "student_warnings": student_warnings,
-        "elite_tracking": _elite_tracking(c, baseline),
+        "elite_tracking": _elite_tracking(c, baseline, key_ids or set()),
         "subject_diagnosis": subject_diagnosis,
         "flow": flow,
         "action_lists": {

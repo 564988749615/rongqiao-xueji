@@ -10,6 +10,7 @@ import openpyxl
 import exporter
 from item_analysis import parse_item_scores_file
 from workbook import (
+    parse_key_students_file,
     parse_score_edits_file,
     parse_subject_supplement_file,
     parse_teachers_workbook,
@@ -24,7 +25,7 @@ def template(kind):
 
 class TemplateRoundTripTests(unittest.TestCase):
     def test_registry_covers_every_kind(self):
-        self.assertEqual(sorted(exporter.IMPORT_TEMPLATES), ['item-scores', 'pe-scores', 'score-edits', 'scores', 'teachers'])
+        self.assertEqual(sorted(exporter.IMPORT_TEMPLATES), ['item-scores', 'key-students', 'pe-scores', 'score-edits', 'scores', 'teachers'])
 
     def test_scores_template_parses(self):
         name, content = template('scores')
@@ -44,6 +45,12 @@ class TemplateRoundTripTests(unittest.TestCase):
         name, content = template('score-edits')
         rows = parse_score_edits_file(content, name)
         self.assertEqual([(r['identifier'], r['subject']) for r in rows], [('20280101', '数学'), ('张三', '英语')])
+
+    def test_key_students_template_parses(self):
+        name, content = template('key-students')
+        items = parse_key_students_file(content, name)
+        self.assertEqual([(x['class'], x['name'], x['student_no'], x['note']) for x in items],
+                         [('01', '示例同学甲', '20280101', '冲A1'), ('02', '示例同学乙', '', '家长重点关注')])
 
     def test_item_scores_template_parses_with_full_marks(self):
         name, content = template('item-scores')

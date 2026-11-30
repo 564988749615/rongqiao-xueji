@@ -48,9 +48,12 @@ from workbook import (
     apply_name_fixes,
     check_roster_hygiene,
     inspect_multi_workbook,
+    parse_key_students_file,
+    parse_key_students_text,
     parse_score_edits_file,
     parse_subject_supplement_file,
     parse_teachers_workbook,
+    normalize_grade,
     parse_workbook,
     subject_sort_key,
 )
@@ -471,6 +474,19 @@ def get_student_profile(req):
         _analyses(req.arg('grade'), newest_first=False), notes,
         student_id=student_id, name=name, class_name=req.arg('class'),
     )
+
+
+@route('GET', r'/api/key-students')
+def get_key_students(req):
+    grade = normalize_grade(req.arg('grade'))
+    if not grade:
+        raise ValueError('请先选择届别。')
+    entries = store.key_students(grade)
+    bundle = grade_exam_bundle(grade)
+    if not bundle:
+        return dict(grade=grade, exam=None, items=[dict(e, matched=False, student_id=None, matched_class='', how='该届还没有考试') for e in entries])
+    info, analysis, _ = bundle[-1]
+    return dict(grade=grade, exam={'id': info['id'], 'name': info['name']}, items=students.match_key_students(entries, analysis))
 
 
 @route('GET', r'/api/teachers')
@@ -946,6 +962,46 @@ def post_note_action(req, note_id, action):
     return dict(id=existing['id'], exam_id=existing['exam_id'], **{'class': cls}, text=text, created_at=existing['created_at'], updated_at=timestamp)
 
 
+def _key_grade(payload: dict) -> str:
+    grade = normalize_grade(payload.get('grade'))
+    if not grade:
+        raise ValueError('请先选择届别。')
+    return grade
+
+
+@route('POST', r'/api/key-students')
+def post_key_students(req):
+    """Add 重点人头: `items` [{class, name, student_no?, note?}] (single add) or pasted `text`."""
+    grade = _key_grade(req.payload)
+    items = req.payload.get('items')
+    if items is None:
+        items = parse_key_students_text(str(req.payload.get('text') or ''))
+    if not isinstance(items, list) or not items:
+        raise ValueError('没有识别到学生。每行写“班级 姓名”，例如：01 张三。')
+    if len(items) > 2000:
+        raise ValueError('单次最多添加 2000 名学生。')
+    return dict(grade=grade, received=len(items), added=store.add_key_students(grade, [i for i in items if isinstance(i, dict)]))
+
+
+@route('POST', r'/api/key-students/import')
+def post_key_students_import(req):
+    grade = _key_grade(req.payload)
+    filename, content = read_upload(req.payload, default_name='重点人头.xlsx', label='重点人头名单', max_mb=5)
+    items = parse_key_students_file(content, filename)
+    if not items:
+        raise ValueError('名单中没有学生姓名。')
+    return dict(grade=grade, received=len(items), added=store.add_key_students(grade, items))
+
+
+@route('POST', r'/api/key-students/delete')
+def post_key_students_delete(req):
+    grade = _key_grade(req.payload)
+    ids = None if req.payload.get('all') else req.payload.get('ids')
+    if ids is not None and not isinstance(ids, list):
+        raise ValueError('请选择要移除的学生。')
+    return dict(grade=grade, deleted=store.delete_key_students(grade, ids))
+
+
 @route('POST', r'/api/teachers')
 def post_teachers(req):
     exam_id = str(req.payload.get('exam_id', ''))
@@ -1009,10 +1065,12 @@ def post_class_brief(req):
     target_analysis = next((a for info, a, _ in grade_exams if info['id'] == exam_id), None)
     if target_analysis is None:
         raise ValueError('当前考试已归档或不属于所选年级。')
+    key_matches = students.match_key_students(store.key_students(grade_exams[-1][0]['grade']), target_analysis)
     options = dict(
         high_ratio=_float_or_none(req.payload.get('high_ratio')),
         main_ratio=_float_or_none(req.payload.get('main_ratio')),
         compare_exam_id=str(req.payload.get('compare_exam_id') or '').strip() or None,
+        key_ids={m['student_id'] for m in key_matches if m['matched']},
     )
     if req.payload.get('all_classes'):
         return dict(briefs=[build_class_brief(grade_exams, exam_id, cls, **options) for cls in target_analysis['classes']])

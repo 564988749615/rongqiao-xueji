@@ -34,6 +34,12 @@
     .ep-section.is-drop h2{color:var(--danger)}
     .ep-headline{margin:0 0 4px;font-weight:700;font-size:1.12em;color:var(--ink)}
     .ep-names{color:var(--ink-secondary)}
+    .ep-strip{margin-bottom:6px;font-size:.95em}
+    .ep-nowrap{white-space:nowrap}
+    .ep-table th.ep-memo,.ep-table td.ep-memo{width:16%;border-left:1px dashed var(--line-strong)}
+    .ep-table td small{color:var(--ink-secondary)}
+    .ep-toolbar{flex-wrap:wrap;gap:8px;margin-bottom:10px}
+    .ep-toolbar .spacer{flex:1}
     .ep-stable-row{display:grid;grid-template-columns:5.5em 1fr;gap:6px;padding:3px 0;border-bottom:1px solid var(--line)}
     .ep-stable-row > div{display:flex;flex-wrap:wrap;gap:2px 10px}
     .ep-chip{white-space:nowrap}
@@ -180,7 +186,7 @@
       .join('');
   }
 
-  function pageHTML(brief) {
+  function leaderPageHTML(brief) {
     const m = brief.meta;
     const t = brief.elite_tracking;
     if (!t?.available) return '';
@@ -211,24 +217,169 @@
     </section>`;
   }
 
-  // Screen tab: same page markup, with the shared CSS and print actions.
-  function tabHTML(brief) {
+  // ---------------------------------------------------------------- 教师版：一页内逐人标注
+
+  const SCOPES = { elite: 'A1/A2 优生', key: '重点人头', both: '优生 + 重点人头' };
+
+  // Who appears on the teacher page: elites (and those who fell out of them), 年级重点人头, or both — by grade rank.
+  function rosterRows(t, scope) {
+    const all = [...t.elites, ...t.dropped, ...(t.key_extra || [])];
+    const rows = scope === 'key' ? all.filter(r => r.is_key) : scope === 'both' ? all : [...t.elites, ...t.dropped];
+    return rows.slice().sort((a, b) => (a.curr_rank ?? 1e9) - (b.curr_rank ?? 1e9));
+  }
+
+  function slideTag(r, eliteLabels) {
+    if (r.prev_level == null) return '<span class="ep-tag">无上次</span>';
+    if (eliteLabels.includes(r.prev_level) && !eliteLabels.includes(r.curr_level))
+      return '<span class="ep-tag is-bad">掉出优生</span>';
+    if (r.declined) return '<span class="ep-tag is-bad">下滑</span>';
+    if (/^新进/.test(r.change_text)) return '<span class="ep-tag is-good">新进优生</span>';
+    return '<span class="ep-tag is-good">未下滑</span>';
+  }
+
+  // This exam only: subject, its tier now, its grade rank (trends stay on the leader page).
+  function weakNowHTML(weak) {
+    if (!weak?.length) return '<span class="muted">—</span>';
+    return weak
+      .map(w => {
+        const now = w.trend?.length ? w.trend[w.trend.length - 1].level : null;
+        return `<span class="ep-weak"><span class="ep-sub">${e(w.subject)}</span>${levelChip(now)}${w.rank != null ? `<small> 第${n(w.rank)}名</small>` : ''}</span>`;
+      })
+      .join('');
+  }
+
+  function teacherRowHTML(r, i, eliteLabels) {
+    const now = `${levelChip(r.curr_level)} 第<b>${n(r.curr_rank)}</b>名${r.class_rank != null ? ` <small>班${n(r.class_rank)}</small>` : ''}`;
+    const prev = r.prev_level ? `${levelChip(r.prev_level)} 第${n(r.prev_rank)}名` : '<span class="muted">—</span>';
+    return `<tr class="${r.declined ? 'is-declined' : ''}"><td class="num">${i + 1}</td><td class="ep-name">${e(r.name)}${r.is_key ? ' <span class="ep-tag is-warn">重点</span>' : ''}</td><td class="ep-nowrap">${now}</td><td class="ep-nowrap">${prev}</td><td class="ep-nowrap">${slideTag(r, eliteLabels)} <small>${e(r.change_text)}</small></td><td>${weakNowHTML(r.weak)}</td><td class="ep-memo"></td></tr>`;
+  }
+
+  function teacherPageHTML(brief, scope = 'elite') {
+    const m = brief.meta;
+    const t = brief.elite_tracking;
+    if (!t?.available) return '';
+    const eliteLabels = t.tiers.map(x => x.label);
+    const rows = rosterRows(t, scope);
+    const cmp = t.compare_exam;
+    const s = t.summary;
+    const v = brief.vs_prev;
+    const slid = rows.filter(r => r.declined).length;
+    const strip = [
+      `本页 ${n(rows.length)} 人（${e(SCOPES[scope])}）`,
+      `本次优生 ${n(t.elites.length)} 人：${s.by_tier.map(x => `${e(x.label)} ${n(x.count)}`).join('、')}${cmp ? `（上次 ${n(s.prev_total)}）` : ''}`,
+      cmp ? `本页下滑 <b class="ep-down">${n(slid)}</b> 人` : '',
+      cmp && t.dropped.length ? `掉出优生 <b class="ep-down">${n(t.dropped.length)}</b> 人` : '',
+      t.key_count ? `重点人头 ${n(t.key_count)} 人` : '',
+      v?.available ? `全班：${e(v.verdict.label)}` : '',
+    ]
+      .filter(Boolean)
+      .join('　·　');
+    const body = rows.length
+      ? `<table class="ep-table"><thead><tr><th class="num">#</th><th>姓名</th><th>本次（档位 · 年级名次）</th><th>上次</th><th>下滑了没</th><th>本次薄弱学科（档位 · 学科年级名次）</th><th class="ep-memo">老师备注</th></tr></thead><tbody>${rows.map((r, i) => teacherRowHTML(r, i, eliteLabels)).join('')}</tbody></table>`
+      : `<p class="ep-empty">${scope === 'elite' ? '本次本班没有 A1/A2 优生。' : '本班没有匹配到重点人头。请在「重点人头」中添加或核对名单。'}</p>`;
+    return `<section class="ep-page">
+      <header class="ep-head">
+        <div>
+          <div class="ep-brand">融侨学迹 · 优生追踪（教师版 · 逐人标注）</div>
+          <h1>${e(m.grade)} · ${e(m.class)}班 优生追踪 <small>${e(tierText(t))}</small></h1>
+        </div>
+        <div class="ep-meta">
+          <strong>${e(m.exam_name)}（${e(m.exam_date)}）</strong>
+          <span>对比：${e(cmp ? cmp.name : '暂无上次考试')} ｜ 班主任：${e(m.homeroom || '未录入')}</span>
+        </div>
+      </header>
+      ${Z.scopeNotice(m)}
+      <div class="ep-overall ep-strip">${strip}</div>
+      ${body}
+      <p class="ep-note">按本次年级名次排列。“下滑”＝年级名次退步或总分降档；薄弱学科为学科名次相对总分名次最弱的 2 科，档位与名次均为本次；历次走势见领导版；“重点”为年级重点人头。${e(Z.versionLabel(m))}。</p>
+    </section>`;
+  }
+
+  function pageHTML(brief, opts = {}) {
+    return opts.view === 'leader' ? leaderPageHTML(brief) : teacherPageHTML(brief, opts.scope || 'elite');
+  }
+
+  // Screen tab: options (版式、名单范围、重点人头) + the same page markup the print uses.
+  function tabHTML(brief, state = {}) {
     const t = brief.elite_tracking;
     if (!t?.available) return '<p class="muted">口径中没有 A 档等级，无法生成优生追踪。</p>';
+    const view = state.eliteView === 'leader' ? 'leader' : 'teacher';
+    const scope = SCOPES[state.eliteScope] ? state.eliteScope : 'elite';
+    const pill = (action, key, value, label, current) =>
+      `<button type="button" class="${current === value ? 'active' : ''}" data-action="${action}" data-${key}="${value}">${label}</button>`;
     return `
-      <div class="toolbar-inline" style="justify-content:flex-end;margin-bottom:8px">
-        <button type="button" class="btn secondary small" data-action="print-elite-current">打印本班优生名单</button>
-        <button type="button" class="btn primary small" data-action="print-elite-report">打印各班优生名单（每班1页，仅优生）</button>
+      <div class="toolbar-inline ep-toolbar">
+        <div class="seg-pills" role="group" aria-label="版式">${pill('elite-view', 'view', 'teacher', '教师版 · 逐人标注', view)}${pill('elite-view', 'view', 'leader', '领导版 · 汇总', view)}</div>
+        ${
+          view === 'teacher'
+            ? `<div class="seg-pills" role="group" aria-label="名单范围">${Object.entries(SCOPES)
+                .map(([k, label]) => pill('elite-scope', 'scope', k, label, scope))
+                .join('')}</div>`
+            : ''
+        }
+        <button type="button" class="btn secondary small" data-action="open-key-students">重点人头（本班 ${n(t.key_count || 0)} 人）</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn secondary small" data-action="print-elite-current">打印本班</button>
+        <button type="button" class="btn primary small" data-action="print-elite-report">打印各班（每班1页）</button>
       </div>
-      <div class="ep-screen">${pageHTML(brief)}</div>`;
+      <div class="ep-screen">${pageHTML(brief, { view, scope })}</div>`;
+  }
+
+  // ---------------------------------------------------------------- 重点人头管理（抽屉）
+
+  function keyDrawerHTML(data) {
+    const items = data.items || [];
+    const matched = items.filter(x => x.matched).length;
+    const rows = items
+      .map(
+        x =>
+          `<tr><td>${e(x.class_name || '—')}</td><td class="ep-name">${e(x.name)}</td><td>${e(x.student_no || '')}</td><td>${e(x.note || '')}</td><td>${
+            x.matched
+              ? `<span class="ep-up">✓ ${e(x.matched_class)}班</span> <small class="muted">${e(x.how)}</small>`
+              : `<span class="ep-down">⚠ ${e(x.how)}</span>`
+          }</td><td><button type="button" class="text-button danger" data-action="key-delete" data-id="${e(x.id)}">移除</button></td></tr>`
+      )
+      .join('');
+    return `<div class="key-drawer">
+      <p class="inline-help">${e(data.grade)} · 共 ${n(items.length)} 人${data.exam ? `，按「${e(data.exam.name)}」匹配到 ${n(matched)} 人` : ''}。重点人头会在“优生追踪”中标出“重点”，非优生也会列入（选择“重点人头”或“优生 + 重点人头”）。</p>
+      <h3>一键导入</h3>
+      <div class="storage-actions">
+        <button type="button" class="btn primary small" data-action="key-import">选择 Excel / CSV</button>
+        <a class="btn quiet small" href="/api/templates/key-students.xlsx" download>下载模板</a>
+        <input id="key-students-file" type="file" accept=".xlsx,.xlsm,.csv" hidden>
+      </div>
+      <h3>粘贴名单</h3>
+      <textarea id="key-students-text" rows="4" placeholder="从 Excel 复制“班级、姓名（学号、备注可选）”几列粘贴到这里，每行一人，例如：&#10;01 张三&#10;02 李四 20280215 冲A1"></textarea>
+      <div class="form-actions"><button type="button" class="btn secondary small" data-action="key-paste">添加粘贴的名单</button></div>
+      <h3>单个添加</h3>
+      <form id="key-student-form" class="form-grid import-fields-four">
+        <label class="field">班级<input name="class" placeholder="如 01"></label>
+        <label class="field">姓名<input name="name" required placeholder="姓名"></label>
+        <label class="field">学号（可选）<input name="student_no"></label>
+        <label class="field">备注（可选）<input name="note" placeholder="如 冲A1"></label>
+      </form>
+      <div class="form-actions"><button type="button" class="btn secondary small" data-action="key-add">添加</button></div>
+      <div id="key-students-error" class="error" hidden></div>
+      <h3>名单</h3>
+      ${
+        items.length
+          ? `<div class="table-wrap"><table><thead><tr><th>班级</th><th>姓名</th><th>学号</th><th>备注</th><th>匹配</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+             <div class="form-actions"><button type="button" class="btn danger small" data-action="key-clear">${data.confirmClear ? '再次点击确认清空' : '清空本届名单'}</button></div>`
+          : '<p class="muted">还没有重点人头。</p>'
+      }
+    </div>`;
   }
 
   // One A4 page per class: the page shrinks font and row padding until it fits.
-  function print(briefs) {
+  function print(briefs, opts = {}) {
     const list = (Array.isArray(briefs) ? briefs : [briefs]).filter(b => b?.elite_tracking?.available);
     if (!list.length) return;
     const first = list[0].meta;
-    const title = list.length === 1 ? `${first.grade} ${first.class}班 优生追踪` : `${first.grade} 优生追踪（每班1页）`;
+    const kind = opts.view === 'leader' ? '领导版' : '教师版';
+    const title =
+      list.length === 1
+        ? `${first.grade} ${first.class}班 优生追踪（${kind}）`
+        : `${first.grade} 优生追踪（${kind} · 每班1页）`;
     const doc = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${e(title)} · 融侨学迹</title><style>${Z.designTokensCSS()}
       *{box-sizing:border-box}
       body{margin:0;background:var(--bg);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -242,7 +393,7 @@
       ${CSS}
     </style></head><body>
       <div class="controls"><button type="button" onclick="window.print()">打印 / 存为 PDF</button><small>${e(title)} · 共 ${list.length} 页（A4 竖版，每班 1 页，人数多时自动缩小字号）</small></div>
-      <div class="pages">${list.map(pageHTML).join('')}</div>
+      <div class="pages">${list.map(b => pageHTML(b, opts)).join('')}</div>
       <script>
         (function(){
           const LIMIT_PX = 1000; // conservative: the preview is narrower than the printed page, so it wraps more and over-shrinks slightly (verified: 20 classes → 20 PDF pages)
@@ -272,5 +423,5 @@
     document.head.appendChild(style);
   }
 
-  window.LeaderElite = { CSS, pageHTML, tabHTML, print };
+  window.LeaderElite = { CSS, pageHTML, tabHTML, keyDrawerHTML, print };
 })();

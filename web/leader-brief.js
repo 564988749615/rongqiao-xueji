@@ -1194,7 +1194,7 @@
         : section === 'levels'
           ? levelsHTML
           : section === 'elite'
-            ? window.LeaderElite.tabHTML(brief)
+            ? window.LeaderElite.tabHTML(brief, state)
             : section === 'templates'
               ? templatesHTML
               : overviewHTML;

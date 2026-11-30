@@ -201,3 +201,30 @@ def profile(
         persistent_weak=persistent_weak,
         notes=related_notes[:PROFILE_NOTE_LIMIT],
     )
+
+
+def match_key_students(entries: list[dict], analysis: dict) -> list[dict]:
+    """Resolve saved 重点人头 entries to students of one exam: 学号, else 班级+姓名, else a name unique in the grade.
+
+    Ambiguous names are never guessed; unmatched entries come back with student_id None.
+    """
+    students = [s for s in analysis.get('students', []) if s.get('eligible', True)]
+    by_id = {s['id']: s for s in students}
+    by_class_name = {(s['class'], s['name']): s for s in students}
+    by_name: dict[str, list] = {}
+    for s in students:
+        by_name.setdefault(s['name'], []).append(s)
+    out = []
+    for entry in entries:
+        no, cls, name = entry.get('student_no') or '', entry.get('class_name') or '', entry.get('name') or ''
+        hit, how = None, ''
+        if no and f'student:{no}' in by_id:
+            hit, how = by_id[f'student:{no}'], '学号'
+        elif cls and (cls, name) in by_class_name:
+            hit, how = by_class_name[(cls, name)], '班级+姓名'
+        elif len(by_name.get(name, [])) == 1:
+            hit, how = by_name[name][0], '全年级唯一姓名'
+        out.append({**entry, 'student_id': hit['id'] if hit else None, 'matched_class': hit['class'] if hit else '',
+                    'matched': hit is not None, 'how': how if hit else
+                    ('全年级有重名，请补充班级或学号' if len(by_name.get(name, [])) > 1 else '本次考试中未找到')})
+    return out

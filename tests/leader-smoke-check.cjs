@@ -154,7 +154,7 @@ const exam2 = [
     await page.locator('[data-action="brief-section"][data-section="elite"]').click();
     await page.locator('.ep-page').first().waitFor();
     const eliteText = await page.locator('.ep-page').innerText();
-    for (const part of ['一、结论', '学科短板', '稳定优生'])
+    for (const part of ['逐人标注', '优生追踪'])
       if (!eliteText.includes(part)) failures.push(`elite tab: missing ${part}`);
     for (const action of ['print-elite-current', 'print-elite-report']) {
       const [popup] = await Promise.all([
@@ -166,6 +166,16 @@ const exam2 = [
       if (!(await popup.locator('.ep-page').count())) failures.push(`${action}: no pages`);
       await popup.close();
     }
+    // 重点人头: paste one student, he is matched, and the 重点人头 scope lists him with the 重点 tag.
+    await page.locator('[data-action="open-key-students"]').first().click();
+    await page.locator('#key-students-text').fill('02 丙');
+    await page.locator('[data-action="key-paste"]').click();
+    await page.locator('.key-drawer').getByText('✓').first().waitFor();
+    await page.locator('[data-action="close-drawer"]').first().click();
+    await page.locator('[data-action="elite-scope"][data-scope="key"]').click();
+    await page.locator('.ep-page').first().waitFor();
+    await page.locator('[data-action="elite-view"][data-view="leader"]').click();
+    await page.locator('.ep-page').getByText('学科短板').waitFor();
     console.log('PASS elite tracking tab and prints');
     // Parents' card package is zipped in the browser (ADR-022).
     await page.goto(`${base}/leader.html?exam=${encodeURIComponent(ids[1])}&view=brief`);

@@ -73,6 +73,8 @@
     brief: null,
     briefClass: '',
     briefSection: saved.briefSection || 'overview',
+    eliteView: saved.eliteView === 'leader' ? 'leader' : 'teacher',
+    eliteScope: ['elite', 'key', 'both'].includes(saved.eliteScope) ? saved.eliteScope : 'elite',
     briefDivergeMode: 'main',
     overviewGrade: '',
     overviewHeatmapAll: false,
@@ -179,6 +181,8 @@
           dataCohort: S.dataCohort,
           customCohorts: S.customCohorts,
           briefSection: S.briefSection,
+          eliteView: S.eliteView,
+          eliteScope: S.eliteScope,
           abcExportMode: S.abcExportMode,
         })
       );
@@ -312,6 +316,39 @@
     if (id !== S.examId) return;
     S.analysis = result;
     if (!S.analysis.subjects.includes(S.subject) && S.subject !== '总分') S.subject = '总分';
+  }
+  // 年级重点人头：抽屉里查看、导入、粘贴、单个添加；每次修改后刷新班情（优生追踪会标出“重点”）。
+  async function openKeyStudents(useChosenGrade = false) {
+    const grade = (useChosenGrade && S.keyGrade) || S.brief?.meta?.grade || metadata().grade;
+    if (!grade) throw new Error('请先选择一场考试。');
+    const data = await Z.api('/api/key-students?grade=' + encodeURIComponent(grade));
+    S.keyGrade = data.grade;
+    openDrawer(
+      '年级重点人头',
+      data.grade,
+      window.LeaderElite.keyDrawerHTML({ ...data, confirmClear: S.keyConfirmClear }),
+      'key-students'
+    );
+  }
+  async function changeKeyStudents(path, payload) {
+    try {
+      const res = await Z.api(path, { grade: S.keyGrade, ...payload });
+      if (S.view === 'brief') {
+        await loadBrief();
+        renderBrief();
+      }
+      await openKeyStudents(true);
+      if (res.added != null)
+        Z.notice(
+          `已添加 ${res.added} 人${res.received > res.added ? `（${res.received - res.added} 人已在名单中）` : ''}。`
+        );
+      else if (res.deleted != null) Z.notice(`已移除 ${res.deleted} 人。`);
+    } catch (err) {
+      const box = $('key-students-error');
+      if (!box) throw err;
+      box.textContent = err.message;
+      box.hidden = false;
+    }
   }
   async function loadBrief() {
     if (!S.examId || !S.analysis) {
@@ -1285,6 +1322,7 @@
         <div><h2>按届别与学期管理考试</h2><p>先点选某一届（如 初2028届），再直接进入对应学期导入或查看分析；初二自动接纳物理、初三自动接纳化学与体育</p></div>
         <div class="panel-heading-actions">
           ${btn('+ 新建届别', 'create-cohort', '', 'secondary small')}
+          ${activeCohort ? btn('重点人头', 'open-key-students', `data-grade="${e(activeCohort)}"`, 'secondary small') : ''}
           ${btn('多考总表批量导入', 'open-multi-import', '', 'primary small')}
           <a class="btn quiet small" href="/api/templates/pe-scores.xlsx" download>体育补录模板</a>
         </div>
@@ -2856,10 +2894,50 @@
       window.LeaderPrintStudio.printDeclineReport(res.briefs || [], { defaultFocusOnly: true });
       return;
     },
+    'elite-view': async target => {
+      S.eliteView = target.dataset.view === 'leader' ? 'leader' : 'teacher';
+      persist();
+      renderBrief();
+    },
+    'elite-scope': async target => {
+      S.eliteScope = target.dataset.scope || 'elite';
+      persist();
+      renderBrief();
+    },
+    'open-key-students': async target => {
+      S.keyConfirmClear = false;
+      if (target.dataset.grade) S.keyGrade = target.dataset.grade;
+      await openKeyStudents(Boolean(target.dataset.grade));
+    },
+    'key-import': async () => {
+      $('key-students-file')?.click();
+    },
+    'key-paste': async () => {
+      const text = $('key-students-text')?.value || '';
+      await changeKeyStudents('/api/key-students', { text });
+    },
+    'key-add': async () => {
+      const form = $('key-student-form');
+      const data = Object.fromEntries(new FormData(form).entries());
+      if (!String(data.name || '').trim()) throw new Error('请填写姓名。');
+      await changeKeyStudents('/api/key-students', { items: [data] });
+    },
+    'key-delete': async target => {
+      await changeKeyStudents('/api/key-students/delete', { ids: [target.dataset.id] });
+    },
+    'key-clear': async () => {
+      if (!S.keyConfirmClear) {
+        S.keyConfirmClear = true;
+        await openKeyStudents(true);
+        return;
+      }
+      S.keyConfirmClear = false;
+      await changeKeyStudents('/api/key-students/delete', { all: true });
+    },
     'print-elite-current': async () => {
       if (!S.brief) return;
       markExported();
-      window.LeaderElite.print([S.brief]);
+      window.LeaderElite.print([S.brief], { view: S.eliteView, scope: S.eliteScope });
       return;
     },
     'print-elite-report': async () => {
@@ -2874,7 +2952,7 @@
       if (S.briefCompareExamId && S.briefCompareExamId !== examId) payload.compare_exam_id = S.briefCompareExamId;
       const res = await Z.api('/api/class-brief', payload);
       markExported();
-      window.LeaderElite.print(res.briefs || []);
+      window.LeaderElite.print(res.briefs || [], { view: S.eliteView, scope: S.eliteScope });
       return;
     },
     'print-decline-current': async () => {
@@ -3688,6 +3766,18 @@
     } else if (t.dataset.weight !== undefined) {
       if (t.value.trim() === '') delete S.weights[t.dataset.weight];
       else S.weights[t.dataset.weight] = Number(t.value);
+    } else if (t.id === 'key-students-file' && t.files[0]) {
+      const f = t.files[0];
+      t.value = '';
+      run(null, async () => {
+        const content = await new Promise((resolve, reject) => {
+          const r = new FileReader();
+          r.onload = () => resolve(String(r.result).split(',')[1]);
+          r.onerror = () => reject(new Error('文件读取失败，请重新选择。'));
+          r.readAsDataURL(f);
+        });
+        await changeKeyStudents('/api/key-students/import', { filename: f.name, content });
+      });
     } else if (t.id === 'score-edits-import-file' && t.files[0]) {
       const f = t.files[0];
       t.value = '';
