@@ -89,3 +89,52 @@ class EliteDeclineVerdictTests(LiveServerTestCase):
         self.assertEqual(_elite_change('A1', 'A2', -5, ['A1', 'A2'], {'A1': 0, 'A2': 1}), (True, '降档 A1→A2，退步5名'))
         self.assertEqual(_elite_change('B1', 'A2', 30, ['A1', 'A2'], {'A1': 0, 'A2': 1, 'B1': 2}), (False, '新进（B1→A2），进步30名'))
         self.assertEqual(_elite_change(None, 'A1', None, ['A1', 'A2'], {'A1': 0}), (None, '无上次成绩'))
+
+
+class LeaderViewTests(LiveServerTestCase):
+    """Leader questions: more or fewer elites? which subject drags them? whom to talk to?"""
+
+    def setUp(self):
+        super().setUp()
+        base = {i: (100 - i, 100 - i, 100 - i) for i in range(1, 21)}
+        self.call('/api/exams', dict(dataset=_exam('e1', '一', '2026-10-20', base)))
+        now = dict(base)
+        now[1] = (100, 20, 100)          # top student fails 数学 → out of A, 数学 the culprit
+        now[2] = (99, 85, 99)            # still elite (5th) but 数学 below the 30% line
+        now[20] = (99, 99, 99)           # newcomer
+        self.call('/api/exams', dict(dataset=_exam('e2', '二', '2026-11-20', now)))
+        self.t = self.call('/api/class-brief', dict(exam_id='e2', **{'class': '01'}))['elite_tracking']
+
+    def test_subject_gaps_point_at_the_dragging_subject(self):
+        gaps = self.t['subject_gaps']
+        math = next(g for g in gaps if g['subject'] == '数学')
+        self.assertIn('生2', math['names'])
+        self.assertTrue(all(g['off_line'] == len(g['names']) for g in gaps))
+        counts = [g['off_line'] for g in gaps]
+        self.assertEqual(counts, sorted(counts, reverse=True))
+        self.assertTrue(all(g['off_line'] or g['first_weak'] for g in gaps))
+
+    def test_focus_and_stable_partition_the_page(self):
+        focus = [r['name'] for r in self.t['focus']]
+        stable = [r['name'] for r in self.t['stable']]
+        self.assertEqual(focus[0], '生1')                       # dropped students come first
+        self.assertTrue(set(focus).isdisjoint(stable))
+        listed = {r['name'] for r in self.t['elites']} | {r['name'] for r in self.t['dropped']}
+        self.assertEqual(set(focus) | set(stable), listed)
+        self.assertIn('生20', stable)
+        thr = self.t['talk_threshold']
+        for r in self.t['focus']:
+            if r['curr_level'] in ('A1', 'A2'):
+                self.assertTrue(r['declined'])
+                self.assertTrue(r['change_text'].startswith('降档') or -r['rank_change'] >= thr)
+        small = [r for r in self.t['stable'] if r['declined']]
+        self.assertTrue(all(0 < -r['rank_change'] < thr for r in small if not r['change_text'].startswith('降档')))
+
+    def test_headline_answers_more_or_fewer(self):
+        h = self.t['headline']
+        self.assertIn('优生', h)
+        self.assertIn('掉出 1 人', h)
+        self.assertIn('拖后腿学科', h)
+        share = self.t['share']
+        self.assertEqual(share['expected_pct'], 30)
+        self.assertEqual(share['count'], len(self.t['elites']))

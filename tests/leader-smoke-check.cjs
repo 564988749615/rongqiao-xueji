@@ -154,7 +154,7 @@ const exam2 = [
     await page.locator('[data-action="brief-section"][data-section="elite"]').click();
     await page.locator('.ep-page').first().waitFor();
     const eliteText = await page.locator('.ep-page').innerText();
-    for (const part of ['本班总体较上次', '优生（年级前'])
+    for (const part of ['一、结论', '学科短板', '稳定优生'])
       if (!eliteText.includes(part)) failures.push(`elite tab: missing ${part}`);
     for (const action of ['print-elite-current', 'print-elite-report']) {
       const [popup] = await Promise.all([
