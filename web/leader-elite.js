@@ -90,7 +90,10 @@
     if (!t?.available) return '';
     const s = t.summary;
     const cmp = t.compare_exam;
+    const listed = t.elites.length + t.dropped.length;
+    const classSize = brief.headline?.participants;
     const kpis = [
+      `<span><b>本页仅列优生 ${n(listed)} 人</b>${classSize ? `（全班实考 ${n(classSize)} 人）` : ''}</span>`,
       ...s.by_tier.map(
         x =>
           `<span>${e(x.label)} <b>${n(x.count)}</b> 人${x.prev_count != null ? `（上次 ${n(x.prev_count)}，${Z.signed(x.count - x.prev_count, 0)}）` : ''}</span>`
@@ -135,8 +138,8 @@
     if (!t?.available) return '<p class="muted">口径中没有 A 档等级，无法生成优生追踪。</p>';
     return `
       <div class="toolbar-inline" style="justify-content:flex-end;margin-bottom:8px">
-        <button type="button" class="btn secondary small" data-action="print-elite-current">打印本班优生追踪</button>
-        <button type="button" class="btn primary small" data-action="print-elite-report">打印全年级优生追踪（每班1页）</button>
+        <button type="button" class="btn secondary small" data-action="print-elite-current">打印本班优生名单</button>
+        <button type="button" class="btn primary small" data-action="print-elite-report">打印各班优生名单（每班1页，仅优生）</button>
       </div>
       <div class="ep-screen">${pageHTML(brief)}</div>`;
   }
