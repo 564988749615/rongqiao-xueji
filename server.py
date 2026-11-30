@@ -18,7 +18,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / 'web'
-VERSION = '1.1.0'
+VERSION = '1.2.0'
 DEFAULT_PORT = 8877
 MAX_REQUEST = 32 * 1024 * 1024
 sys.path.insert(0, str(ROOT / '.runtime'))
