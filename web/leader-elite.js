@@ -13,17 +13,28 @@
     .ep-head h1{margin:2px 0 0;font-size:1.5em;line-height:1.25}
     .ep-meta{text-align:right;color:var(--ink-secondary);font-size:.9em}
     .ep-meta strong{display:block;color:var(--primary-dark);font-size:1.05em}
-    .ep-kpis{display:flex;flex-wrap:wrap;gap:4px 14px;padding:5px 8px;margin:0 0 6px;border:1px solid var(--line);border-left:3px solid var(--primary);border-radius:4px;background:var(--surface-tint)}
-    .ep-kpis b{font-size:1.15em}
+    .ep-meta span{display:block}
+    .ep-section{margin:0 0 7px}
+    .ep-section h2{margin:0 0 4px;font-size:1.12em;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+    .ep-section h2 small{font-weight:500;color:var(--ink-secondary);font-size:.85em}
+    .ep-overall{border:1px solid var(--line);border-left:3px solid var(--primary);border-radius:4px;background:var(--surface-tint);padding:5px 8px}
+    .ep-verdict{display:flex;align-items:baseline;gap:8px;margin-bottom:5px}
+    .ep-verdict .ep-tag{font-weight:700}
+    .ep-cells{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+    .ep-cell{background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:3px 6px}
+    .ep-cell span{display:block;color:var(--ink-secondary);font-size:.85em}
+    .ep-cell b{font-size:1.25em}
+    .ep-cell small{display:block;color:var(--ink-secondary);font-size:.82em}
+    .ep-subjects{margin-top:4px;font-size:.92em;color:var(--ink-secondary)}
     .ep-table{width:100%;border-collapse:collapse}
     .ep-table th{font-weight:650;text-align:left;color:var(--ink-secondary);border-bottom:1.5px solid var(--line-strong);padding:3px 4px;white-space:nowrap}
     .ep-table td{padding:var(--ep-py) 4px;border-bottom:1px solid var(--line);vertical-align:middle}
     .ep-table .num{text-align:right;white-space:nowrap}
-    .ep-group td{background:var(--surface-subtle);font-weight:700;color:var(--primary-dark);padding-top:4px;padding-bottom:4px}
-    .ep-group.is-drop td{color:var(--danger);background:var(--danger-bg)}
+    .ep-section.is-drop h2{color:var(--danger)}
+    .ep-table tr.is-declined td.ep-name{color:var(--danger)}
     .ep-name{font-weight:650;white-space:nowrap}
     .ep-up{color:var(--good);font-weight:650}
-    .ep-down{color:var(--danger);font-weight:650}
+    .ep-down{color:var(--danger);font-weight:650;font-style:normal}
     .ep-tag{display:inline-block;padding:0 5px;border-radius:3px;border:1px solid var(--line);white-space:nowrap}
     .ep-tag.is-good{color:var(--good);border-color:var(--good-border);background:var(--good-bg)}
     .ep-tag.is-warn{color:var(--warn);border-color:var(--warn-border);background:var(--warn-bg)}
@@ -42,22 +53,14 @@
 
   const levelChip = lv => `<i class="ep-lv is-${e(String(lv || '').charAt(0))}">${e(lv || '—')}</i>`;
 
-  function statusTag(status) {
-    const tone = /^掉出/.test(status)
-      ? 'is-bad'
-      : /^退至/.test(status)
-        ? 'is-warn'
-        : /^(升入|新进)/.test(status)
-          ? 'is-good'
-          : '';
-    return `<span class="ep-tag ${tone}">${e(status)}</span>`;
-  }
+  const TONE = { good: 'is-good', warn: 'is-warn', alert: 'is-bad' };
 
-  function rankChange(v) {
-    if (v == null) return '<span class="muted">—</span>';
-    if (v > 0) return `<span class="ep-up">进步 ${n(v)}</span>`;
-    if (v < 0) return `<span class="ep-down">退步 ${n(-v)}</span>`;
-    return '持平';
+  // 下降 / 未下降 / 新进 — the one-word answer, then the plain-language change.
+  function verdictTag(r) {
+    if (r.prev_level == null) return '<span class="ep-tag">无上次</span>';
+    if (r.declined) return '<span class="ep-tag is-bad">下降</span>';
+    if (/^新进/.test(r.change_text)) return '<span class="ep-tag is-good">新进</span>';
+    return '<span class="ep-tag is-good">未下降</span>';
   }
 
   function weakHTML(weak) {
@@ -77,38 +80,92 @@
       ? `${levelChip(r.prev_level)}<span class="ep-arrow">→</span>${levelChip(r.curr_level)}`
       : levelChip(r.curr_level);
     const ranks = r.prev_rank != null ? `${n(r.prev_rank)} → <b>${n(r.curr_rank)}</b>` : `<b>${n(r.curr_rank)}</b>`;
-    return `<tr><td class="num">${i + 1}</td><td class="ep-name">${e(r.name)}</td><td>${levels}</td><td class="num">${ranks}</td><td class="num">${rankChange(r.rank_change)}</td><td>${statusTag(r.status)}</td><td>${weakHTML(r.weak)}</td></tr>`;
+    return `<tr class="${r.declined ? 'is-declined' : ''}"><td class="num">${i + 1}</td><td class="ep-name">${e(r.name)}</td><td>${levels}</td><td class="num">${ranks}</td><td>${verdictTag(r)}</td><td>${e(r.change_text)}</td><td>${weakHTML(r.weak)}</td></tr>`;
+  }
+
+  const HEAD =
+    '<tr><th class="num">#</th><th>姓名</th><th>总分档位<br>上次→本次</th><th class="num">年级名次<br>上次→本次</th><th>是否下降</th><th>变化</th><th>薄弱学科 · 档位走势</th></tr>';
+
+  function tableHTML(rows) {
+    return `<table class="ep-table"><thead>${HEAD}</thead><tbody>${rows.map(rowHTML).join('')}</tbody></table>`;
   }
 
   function tierText(t) {
     return t.tiers.map(x => `${x.label} 前${n(x.cum_pct, 0)}%`).join(' · ');
   }
 
+  function cell(label, value, note) {
+    return `<div class="ep-cell"><span>${label}</span><b>${value}</b>${note ? `<small>${note}</small>` : ''}</div>`;
+  }
+
+  // 一、本班总体较上次: verdict + class mean / class rank / whole-class movement / tier counts / elite outcome.
+  function overallHTML(brief) {
+    const v = brief.vs_prev;
+    const t = brief.elite_tracking;
+    const s = t.summary;
+    const tierCells = s.by_tier.map(x =>
+      cell(
+        `${e(x.label)} 人数`,
+        `${n(x.count)}人`,
+        x.prev_count != null ? `上次 ${n(x.prev_count)} · ${Z.signed(x.count - x.prev_count, 0)}` : ''
+      )
+    );
+    if (!v?.available || !t.compare_exam) {
+      return `<div class="ep-overall"><div class="ep-verdict"><span class="muted">${e(v?.reason || '暂无上次考试，无法比较。')}</span></div><div class="ep-cells">${tierCells.join('')}</div></div>`;
+    }
+    const mean = v.mean || {};
+    const st = v.students || {};
+    const rankNote =
+      mean.class_rank_gain > 0
+        ? `上次第${n(mean.class_rank_prev)} · 上升${n(mean.class_rank_gain)}位`
+        : mean.class_rank_gain < 0
+          ? `上次第${n(mean.class_rank_prev)} · 下降${n(-mean.class_rank_gain)}位`
+          : `上次第${n(mean.class_rank_prev)} · 持平`;
+    const cells = [
+      cell(
+        '总分均分',
+        n(mean.curr_mean, 1),
+        `高于年级 ${Z.signed(mean.curr_mean_diff, 1)} · 较上次 ${Z.signed(mean.delta_mean_diff, 1)}`
+      ),
+      cell('均分班级排名', `${n(mean.class_rank_curr)}/${n(mean.class_rank_total)}`, rankNote),
+      cell('全班名次', `进${n(st.improved_count)} · 退${n(st.declined_count)}`, `匹配 ${n(st.matched_count)} 人`),
+      ...tierCells,
+      cell(
+        '优生结果',
+        `<em class="ep-down">降${n(s.declined)}</em> · 稳${n(s.held)}`,
+        `新进 ${n(s.new_in)} · 掉出 ${n(s.dropped)}`
+      ),
+    ];
+    const subj = list =>
+      (list || []).map(x => `${e(x.subject)}（离均差 ${Z.signed(x.delta_mean_diff, 1)}）`).join('、') || '无';
+    return `<div class="ep-overall">
+      <div class="ep-verdict"><span class="ep-tag ${TONE[v.verdict.tone] || ''}">${e(v.verdict.label)}</span><span>${e(v.verdict.summary_text)}</span></div>
+      <div class="ep-cells">${cells.join('')}</div>
+      <div class="ep-subjects">上升学科：${subj(v.rising_subjects)}　｜　下降学科：${subj(v.falling_subjects)}</div>
+    </div>`;
+  }
+
   function pageHTML(brief) {
     const m = brief.meta;
     const t = brief.elite_tracking;
     if (!t?.available) return '';
-    const s = t.summary;
     const cmp = t.compare_exam;
     const listed = t.elites.length + t.dropped.length;
     const classSize = brief.headline?.participants;
-    const kpis = [
-      `<span><b>本页仅列优生 ${n(listed)} 人</b>${classSize ? `（全班实考 ${n(classSize)} 人）` : ''}</span>`,
-      ...s.by_tier.map(
-        x =>
-          `<span>${e(x.label)} <b>${n(x.count)}</b> 人${x.prev_count != null ? `（上次 ${n(x.prev_count)}，${Z.signed(x.count - x.prev_count, 0)}）` : ''}</span>`
-      ),
-      cmp ? `<span>新进优生 <b>${n(s.new_in)}</b></span>` : '',
-      cmp ? `<span class="${s.dropped ? 'ep-down' : ''}">掉出优生 <b>${n(s.dropped)}</b></span>` : '',
-      cmp ? `<span>优生中进步 <b>${n(s.up)}</b> · 退步 <b>${n(s.down)}</b></span>` : '',
-    ].join('');
-    const head =
-      '<tr><th class="num">#</th><th>姓名</th><th>总分档位</th><th class="num">年级名次</th><th class="num">较上次</th><th>状态</th><th>薄弱学科 · 档位走势</th></tr>';
-    const elites = t.elites.length
-      ? t.elites.map(rowHTML).join('')
-      : '<tr><td colspan="7" class="ep-empty">本次本班没有总分 A 档学生。</td></tr>';
+    const numerals = ['二', '三', '四', '五', '六'];
+    let prevPct = 0;
+    const groups = t.groups.map((g, i) => {
+      const range = prevPct ? `年级前${n(prevPct, 0)}%–${n(g.cum_pct, 0)}%` : `年级前${n(g.cum_pct, 0)}%`;
+      prevPct = g.cum_pct;
+      const counts = cmp
+        ? `下降 ${n(g.declined)} · 未下降 ${n(g.held)}${g.new_in ? ` · 新进 ${n(g.new_in)}` : ''}`
+        : '';
+      return `<section class="ep-section"><h2>${numerals[i]}、${e(g.label)} 优生（${range}）${n(g.students.length)} 人<small>${counts}</small></h2>${
+        g.students.length ? tableHTML(g.students) : '<p class="ep-empty">本次本班没有该档学生。</p>'
+      }</section>`;
+    });
     const dropped = t.dropped.length
-      ? `<tr class="ep-group is-drop"><td colspan="7">本次掉出优生 ${n(t.dropped.length)} 人（上次为 ${e(t.tiers.map(x => x.label).join('/'))}，按上次名次）</td></tr>${t.dropped.map(rowHTML).join('')}`
+      ? `<section class="ep-section is-drop"><h2>${numerals[t.groups.length]}、本次掉出优生 ${n(t.dropped.length)} 人<small>上次为 ${e(t.tiers.map(x => x.label).join('/'))}，按上次名次</small></h2>${tableHTML(t.dropped)}</section>`
       : '';
     return `<section class="ep-page">
       <header class="ep-head">
@@ -119,16 +176,14 @@
         <div class="ep-meta">
           <strong>${e(m.exam_name)}（${e(m.exam_date)}）</strong>
           <span>对比：${e(cmp ? cmp.name : '暂无上次考试')} ｜ 班主任：${e(m.homeroom || '未录入')} ｜ ${e(Z.versionLabel(m))}</span>
+          <span>本页仅列优生 ${n(listed)} 人${classSize ? `（全班实考 ${n(classSize)} 人）` : ''}</span>
         </div>
       </header>
       ${Z.scopeNotice(m)}
-      <div class="ep-kpis">${kpis}</div>
-      <table class="ep-table"><thead>${head}</thead><tbody>
-        <tr class="ep-group"><td colspan="7">本次优生 ${n(t.elites.length)} 人（按年级名次）</td></tr>
-        ${elites}
-        ${dropped}
-      </tbody></table>
-      <p class="ep-note">总分档位按口径（${e(tierText(t))}）；薄弱学科为该生学科名次相对总分名次最弱的 2 科，走势依次为：${e(t.trend_exams.join(' › '))}；“较上次”为年级名次变化。</p>
+      <section class="ep-section"><h2>一、本班总体较上次</h2>${overallHTML(brief)}</section>
+      ${groups.join('')}
+      ${dropped}
+      <p class="ep-note">“下降”＝年级名次退步或总分降档；薄弱学科为学科名次相对总分名次最弱的 2 科，档位走势依次为：${e(t.trend_exams.join(' › '))}。</p>
     </section>`;
   }
 
@@ -166,7 +221,7 @@
       <div class="pages">${list.map(pageHTML).join('')}</div>
       <script>
         (function(){
-          const LIMIT_PX = 1040; // A4 printable height at 96dpi, minus @page margins
+          const LIMIT_PX = 1040; // conservative: the preview is narrower than the printed page, so it wraps more and over-shrinks slightly (verified: 20 classes → 20 PDF pages)
           function fit(){
             document.querySelectorAll('.ep-page').forEach(pg => {
               let fs = 10.5, py = 3, guard = 0;

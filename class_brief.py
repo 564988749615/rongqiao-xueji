@@ -2252,6 +2252,24 @@ def _elite_status(prev_level: str | None, curr_level: str | None, elite: list[st
     return f"保持{curr_level}"
 
 
+def _elite_change(prev_level, curr_level, rank_change, elite: list[str], index: dict) -> tuple[bool | None, str]:
+    """(declined?, plain text) for one student vs last time. Declined = rank fell or total-score tier fell."""
+    if prev_level is None:
+        return None, "无上次成绩"
+    parts = []
+    tier_fell = prev_level in index and curr_level in index and index[curr_level] > index[prev_level]
+    if prev_level not in elite and curr_level in elite:
+        parts.append(f"新进（{prev_level}→{curr_level}）")
+    elif tier_fell:
+        parts.append(f"降档 {prev_level}→{curr_level}")
+    elif prev_level in index and curr_level in index and index[curr_level] < index[prev_level]:
+        parts.append(f"升档 {prev_level}→{curr_level}")
+    if rank_change:
+        parts.append(f"进步{rank_change}名" if rank_change > 0 else f"退步{-rank_change}名")
+    declined = bool(tier_fell or (rank_change or 0) < 0)
+    return declined, "，".join(parts) or "持平"
+
+
 def _elite_tracking(c: _ClassContext, baseline: dict) -> dict:
     """优生追踪: this exam's total-score A tiers (A1/A2…) plus last time's A-tier students who fell out,
     each with rank movement and the tier trend of their weakest subjects."""
@@ -2277,7 +2295,9 @@ def _elite_tracking(c: _ClassContext, baseline: dict) -> dict:
             ]
             weak.append({"subject": sub, "score": w.get("score"), "rank": w.get("rank"), "gap": w.get("gap"), "trend": trend})
         rank_change = (ps["rank"] - cs["rank"]) if ps and ps.get("rank") and cs.get("rank") else None
+        declined, change_text = _elite_change(prev_level, curr_level, rank_change, elite, index)
         return {
+            "declined": declined, "change_text": change_text,
             "id": cs["id"], "name": cs["name"], "class_rank": cs.get("class_rank"),
             "prev_level": prev_level, "curr_level": curr_level,
             "prev_rank": ps.get("rank") if ps else None, "curr_rank": cs.get("rank"),
@@ -2293,6 +2313,16 @@ def _elite_tracking(c: _ClassContext, baseline: dict) -> dict:
         (r for r in rows if r["prev_level"] in elite and r["curr_level"] not in elite),
         key=lambda r: r["prev_rank"] or 10**9,
     )
+    groups = []
+    for t in tiers:
+        members = [r for r in elites if r["curr_level"] == t["label"]]
+        groups.append({
+            **t,
+            "students": members,
+            "declined": sum(1 for r in members if r["declined"] is True and r["prev_level"] in elite),
+            "held": sum(1 for r in members if r["declined"] is False and r["prev_level"] in elite),
+            "new_in": sum(1 for r in members if r["prev_level"] not in elite),
+        })
     count = Counter(r["curr_level"] for r in elites)
     prev_count = Counter(r["prev_level"] for r in rows if r["prev_level"] in elite)
     return {
@@ -2301,6 +2331,7 @@ def _elite_tracking(c: _ClassContext, baseline: dict) -> dict:
         "compare_exam": baseline["info"],
         "trend_exams": [name for name, _ in trend_maps],
         "elites": elites,
+        "groups": groups,
         "dropped": dropped,
         "summary": {
             "by_tier": [{"label": t, "count": count.get(t, 0), "prev_count": prev_count.get(t, 0) if base else None} for t in elite],
@@ -2308,6 +2339,8 @@ def _elite_tracking(c: _ClassContext, baseline: dict) -> dict:
             "prev_total": sum(prev_count.values()) if base else None,
             "new_in": sum(1 for r in elites if r["status"] == "新进优生"),
             "dropped": len(dropped),
+            "declined": sum(g["declined"] for g in groups),
+            "held": sum(g["held"] for g in groups),
             "up": sum(1 for r in elites if (r["rank_change"] or 0) > 0),
             "down": sum(1 for r in elites if (r["rank_change"] or 0) < 0),
         },

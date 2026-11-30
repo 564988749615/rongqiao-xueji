@@ -153,8 +153,9 @@ const exam2 = [
     await page.goto(`${base}/leader.html?exam=${encodeURIComponent(ids[1])}&view=brief`);
     await page.locator('[data-action="brief-section"][data-section="elite"]').click();
     await page.locator('.ep-page').first().waitFor();
-    if (!(await page.locator('.ep-page').innerText()).includes('本次优生'))
-      failures.push('elite tab: no 本次优生 section');
+    const eliteText = await page.locator('.ep-page').innerText();
+    for (const part of ['本班总体较上次', '优生（年级前'])
+      if (!eliteText.includes(part)) failures.push(`elite tab: missing ${part}`);
     for (const action of ['print-elite-current', 'print-elite-report']) {
       const [popup] = await Promise.all([
         context.waitForEvent('page'),

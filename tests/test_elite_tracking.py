@@ -60,3 +60,32 @@ class EliteTrackingTests(LiveServerTestCase):
         self.assertTrue(t['available'])
         self.assertEqual(t['dropped'], [])
         self.assertTrue(all(x['prev_level'] is None and x['status'] == '本次优生' for x in t['elites']))
+
+
+class EliteDeclineVerdictTests(LiveServerTestCase):
+    def test_declined_flag_groups_and_counts(self):
+        base = {i: (100 - i, 100 - i, 100 - i) for i in range(1, 21)}
+        self.call('/api/exams', dict(dataset=_exam('e1', '一', '2026-10-20', base)))
+        now = dict(base)
+        now[2], now[3] = (100 - 3, 100 - 3, 100 - 3), (100 - 2, 100 - 2, 100 - 2)  # 生2 slips one place, 生3 gains one
+        self.call('/api/exams', dict(dataset=_exam('e2', '二', '2026-11-20', now)))
+        t = self.call('/api/class-brief', dict(exam_id='e2', **{'class': '01'}))['elite_tracking']
+        by_name = {r['name']: r for g in t['groups'] for r in g['students']}
+        self.assertTrue(by_name['生2']['declined'])
+        self.assertEqual(by_name['生2']['change_text'], '退步1名')
+        self.assertFalse(by_name['生3']['declined'])
+        self.assertEqual(by_name['生3']['change_text'], '进步1名')
+        self.assertFalse(by_name['生1']['declined'])
+        self.assertEqual(by_name['生1']['change_text'], '持平')
+        self.assertEqual([g['label'] for g in t['groups']], ['A1', 'A2'])
+        for g in t['groups']:
+            self.assertEqual(g['declined'] + g['held'] + g['new_in'], len(g['students']))
+            self.assertTrue(all(r['curr_level'] == g['label'] for r in g['students']))
+        self.assertEqual(t['summary']['declined'], sum(g['declined'] for g in t['groups']))
+
+    def test_tier_drop_counts_as_decline_even_without_rank_loss(self):
+        from class_brief import _elite_change
+        self.assertEqual(_elite_change('A1', 'A2', 0, ['A1', 'A2'], {'A1': 0, 'A2': 1}), (True, '降档 A1→A2'))
+        self.assertEqual(_elite_change('A1', 'A2', -5, ['A1', 'A2'], {'A1': 0, 'A2': 1}), (True, '降档 A1→A2，退步5名'))
+        self.assertEqual(_elite_change('B1', 'A2', 30, ['A1', 'A2'], {'A1': 0, 'A2': 1, 'B1': 2}), (False, '新进（B1→A2），进步30名'))
+        self.assertEqual(_elite_change(None, 'A1', None, ['A1', 'A2'], {'A1': 0}), (None, '无上次成绩'))
