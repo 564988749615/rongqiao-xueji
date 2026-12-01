@@ -2236,6 +2236,25 @@ def _student_levers(c: _ClassContext, baseline, persistent_by_student, student_c
 
 _ELITE_TREND_EXAMS = 4  # exams shown in each weak subject's tier trend (current one included)
 _ELITE_WEAK_SUBJECTS = 4  # the school's 四个薄弱学科
+_POTENTIAL_EXAMS = 3  # 潜在重点人头 look at this many recent exams (current one included)…
+_POTENTIAL_MIN_EXAMS = 2  # …and need a rank in at least this many of them
+_POTENTIAL_MARGIN = 50  # "around A2" = inside A2, or at most this many places below the A2 line
+
+
+def _potential_key(rows: list[dict], trend_maps: list, bands: "_RankBands") -> list[dict]:
+    """潜在重点人头: not on the key list, yet in every recent exam (at least two) ranked inside A2 or within
+    _POTENTIAL_MARGIN places below it — never A1, never far below. Each row carries its recent ranks and bands."""
+    recent = trend_maps[-_POTENTIAL_EXAMS:]
+    low, high = bands.line1, bands.line2 + _POTENTIAL_MARGIN
+    out = []
+    for r in rows:
+        if r["is_key"]:
+            continue
+        history = [{"exam": name, "rank": by_id[r["id"]]["rank"], "level": bands.of(by_id[r["id"]])}
+                   for name, by_id in recent if r["id"] in by_id and by_id[r["id"]].get("rank")]
+        if len(history) >= _POTENTIAL_MIN_EXAMS and all(low < h["rank"] <= high for h in history):
+            out.append({**r, "history": history})
+    return sorted(out, key=lambda r: r["curr_rank"] or 10**9)
 
 
 def _elite_status(prev_level: str | None, curr_level: str | None, elite: list[str], index: dict) -> str:
@@ -2285,12 +2304,14 @@ def _elite_headline(elites, dropped, groups, subject_gaps, has_base: bool, prev_
     return text + "。"
 
 
-def _elite_entry(c: _ClassContext, cs: dict, base_by_id: dict, trend_maps: list, elite: list[str], index: dict) -> dict:
-    """One student's row: tiers and ranks vs last time, decline verdict, subjects below the A line, weak-subject trends."""
+def _elite_entry(c: _ClassContext, cs: dict, base_by_id: dict, trend_maps: list, bands: "_RankBands") -> dict:
+    """One student's row: total-score band (A1 前160 / A2 161–320 / A档外) and grade rank vs last time, decline verdict,
+    subjects below the subject A line, weak-subject trends."""
+    elite, index = bands.elite, bands.index
     ps = base_by_id.get(cs["id"]) if cs.get("identity_reliable") else None
     levels = cs.get("levels") or {}
-    prev_level = (ps.get("levels") or {}).get("总分") if ps else None
-    curr_level = levels.get("总分")
+    prev_level = bands.of(ps) if ps else None
+    curr_level = bands.of(cs)
     weak = []
     for w in (cs.get("weak") or [])[:_ELITE_WEAK_SUBJECTS]:  # engine's weak list is already weakest-first
         sub = w["subject"]
@@ -2310,7 +2331,8 @@ def _elite_entry(c: _ClassContext, cs: dict, base_by_id: dict, trend_maps: list,
         "prev_total": ps.get("total") if ps else None, "curr_total": cs.get("total"),
         "rank_change": rank_change, "declined": declined, "change_text": change_text,
         "status": _elite_status(prev_level, curr_level, elite, index),
-        "off_line": [sub for sub in c.curr_analysis["subjects"] if levels.get(sub) and levels[sub] not in elite],
+        "off_line": [sub for sub in c.curr_analysis["subjects"]
+                     if (cs.get("scores") or {}).get(sub) is not None and not bands.subject_ok(cs, sub, c.a_set)],
         "weak": weak,
     }
 
@@ -2357,12 +2379,69 @@ def _elite_focus(elites: list[dict], dropped: list[dict], index: dict, talk_drop
     return focus, [r for r in elites if not needs_talk(r)]
 
 
+@dataclass(frozen=True)
+class _RankBands:
+    """The cohort's lines, set in 班级目标. Two total-score rank lines (前160 / 前320 by default) that the 优生 page,
+    重点人头 and class targets all use — 优生 = within the second line; bands are labelled 总分 A1 (前160), A2 (161–320)
+    and A档外, with A1+A2 = 前320 — and
+    per-subject score lines (体育 ≥ 49 by default) for subjects judged by score instead of their A tiers."""
+    line1: int
+    line2: int
+    score_lines: tuple = (("体育", 49.0),)
+
+    @classmethod
+    def from_targets(cls, targets: dict | None) -> "_RankBands":
+        targets = targets or {}
+        line1 = int(targets.get("rank_line") or 160)
+        line2 = int(targets.get("rank_line2") or 0)
+        lines = targets.get("score_lines")
+        score_lines = cls.score_lines if lines is None else tuple((k, float(v)) for k, v in lines.items() if v is not None)
+        return cls(line1, line2 if line2 > line1 else max(320, line1 + 1), score_lines)
+
+    def score_line(self, sub: str) -> float | None:
+        return dict(self.score_lines).get(sub)
+
+    def subject_ok(self, s: dict, sub: str, a_set) -> bool:
+        """In the subject's A tier — or, for a score-line subject (体育), at or above its score line."""
+        line = self.score_line(sub)
+        if line is None:
+            return _subject_level(s, sub) in a_set
+        score = (s.get("scores") or {}).get(sub)
+        return score is not None and score >= line
+
+    @property
+    def labels(self) -> list[str]:
+        return ["A1", "A2", "A档外"]
+
+    @property
+    def ranges(self) -> list[str]:
+        """Grade-rank range of each band, shown next to its label."""
+        return [f"前{self.line1}", f"{self.line1 + 1}–{self.line2}", f"{self.line2}名后"]
+
+    @property
+    def elite(self) -> list[str]:
+        return self.labels[:2]
+
+    @property
+    def index(self) -> dict:
+        return {label: i for i, label in enumerate(self.labels)}
+
+    def of(self, s: dict | None) -> str | None:
+        rank = (s or {}).get("rank")
+        if rank is None:
+            return None
+        return self.labels[0] if rank <= self.line1 else self.labels[1] if rank <= self.line2 else self.labels[2]
+
+    def within(self, s: dict, line: int) -> bool:
+        return s.get("rank") is not None and s["rank"] <= line
+
+
 def _count_target(curr: int, prev: int | None, target) -> dict:
     return {"curr": curr, "prev": prev, "delta": (curr - prev) if prev is not None else None,
             "target": target, "vs_target": (curr - target) if target is not None else None}
 
 
-def _total_level(s: dict, sub: str = "总分"):
+def _subject_level(s: dict, sub: str):
     return (s.get("levels") or {}).get(sub)
 
 
@@ -2370,87 +2449,94 @@ def _count(students: list | None, pred) -> int | None:
     return sum(1 for s in students if pred(s)) if students is not None else None
 
 
-def _overview_tier_counts(c: _ClassContext, curr: list, prev: list | None) -> list[dict]:
-    """Total-score students per tier now and last time, with the combined A tiers (A1+A2) after the last A tier."""
-    elite, out = set(c.a_tiers), []
-    for t in c.tiers:
-        out.append({"label": t, "count": _count(curr, lambda s, t=t: _total_level(s) == t),
-                    "prev": _count(prev, lambda s, t=t: _total_level(s) == t)})
-        if c.a_tiers and t == c.a_tiers[-1]:
-            out.append({"label": "+".join(c.a_tiers), "combined": True,
-                        "count": _count(curr, lambda s: _total_level(s) in elite),
-                        "prev": _count(prev, lambda s: _total_level(s) in elite)})
-    return out
+def _overview_band_counts(bands: _RankBands, curr: list, prev: list | None) -> list[dict]:
+    """Students per band now and last time: A1 (前160), A2 (161–320), A1+A2 (前320), A档外 (320名后)."""
+    def band_count(label):
+        return {"count": _count(curr, lambda s: bands.of(s) == label), "prev": _count(prev, lambda s: bands.of(s) == label)}
+
+    top, mid, rest = bands.labels
+    r_top, r_mid, r_rest = bands.ranges
+    return [
+        {"label": top, "range": r_top, "kind": "top", **band_count(top)},
+        {"label": mid, "range": r_mid, "kind": "band", **band_count(mid)},
+        {"label": f"{top}+{mid}", "range": f"前{bands.line2}", "kind": "combined", "combined": True,
+         "count": _count(curr, lambda s: bands.within(s, bands.line2)),
+         "prev": _count(prev, lambda s: bands.within(s, bands.line2))},
+        {"label": rest, "range": r_rest, "kind": "rest", **band_count(rest)},
+    ]
 
 
-def _overview_subjects(c: _ClassContext, curr: list, prev: list | None, prev_subjects: list[str]) -> list[dict]:
-    """Per subject: A1/A2 headcount now vs last time, and its contribution to the class's total-score elites
-    (share of A1+A2 students also in the subject's A tier, minus that share grade-wide; negative = drags)."""
-    elite = set(c.a_tiers)
+def _overview_subjects(c: _ClassContext, bands: _RankBands, curr: list, prev: list | None, prev_subjects: list[str]) -> list[dict]:
+    """Per subject: subject A1/A2 headcount now vs last time (a score-line subject such as 体育: headcount at or
+    above the line, in `a1`), and 优生集中数 — the class's 优生 (前320) also in the subject's A tier / over the line."""
     a1_label, a2_label = (list(c.a_tiers) + [None, None])[:2]
-    class_elites = [s for s in curr if _total_level(s) in elite]
-    grade_elites = [s for s in c.curr_analysis["students"] if s.get("eligible") and _total_level(s) in elite]
+    class_elites = [s for s in curr if bands.within(s, bands.line2)]
     teachers = (c.curr_teachers_map.get(c.cls) or {}).get("subjects", {})
     rows = []
     for sub in c.curr_analysis["subjects"]:
         has_prev = prev is not None and sub in prev_subjects
-        a1 = _count(curr, lambda s, sub=sub: _total_level(s, sub) == a1_label)
-        a2 = _count(curr, lambda s, sub=sub: _total_level(s, sub) == a2_label)
-        prev_a1 = _count(prev, lambda s, sub=sub: _total_level(s, sub) == a1_label) if has_prev else None
-        prev_a2 = _count(prev, lambda s, sub=sub: _total_level(s, sub) == a2_label) if has_prev else None
-        conc = sum(1 for s in class_elites if _total_level(s, sub) in elite)
-        grade_conc = sum(1 for s in grade_elites if _total_level(s, sub) in elite)
-        rate, grade_rate = _pct(conc, len(class_elites)), _pct(grade_conc, len(grade_elites))
+        line = bands.score_line(sub)
+        if line is None:
+            def tier(label, sub=sub):
+                return lambda s: _subject_level(s, sub) == label
+            first, second = tier(a1_label), tier(a2_label)
+        else:
+            def first(s, sub=sub):
+                return bands.subject_ok(s, sub, c.a_set)
+            second = None
+        a1 = _count(curr, first)
+        prev_a1 = _count(prev, first) if has_prev else None
+        a2 = _count(curr, second) if second else None
+        prev_a2 = (_count(prev, second) if has_prev else None) if second else None
+        conc = sum(1 for s in class_elites if bands.subject_ok(s, sub, c.a_set))
         rows.append({
-            "subject": sub, "teacher": teachers.get(sub, ""),
+            "subject": sub, "teacher": teachers.get(sub, ""), "score_line": line,
             "a1": a1, "a2": a2, "prev_a1": prev_a1, "prev_a2": prev_a2,
-            "a_delta": (a1 + a2) - (prev_a1 + prev_a2) if has_prev else None,
-            "elite_n": len(class_elites), "conc": conc, "conc_rate": rate, "grade_conc_rate": grade_rate,
-            "contribution": _diff(rate, grade_rate, 1),
+            "a_delta": (a1 + (a2 or 0)) - (prev_a1 + (prev_a2 or 0)) if has_prev else None,
+            "elite_n": len(class_elites), "conc": conc, "conc_rate": _pct(conc, len(class_elites)),
         })
-    rows.sort(key=lambda r: (r["a_delta"] if r["a_delta"] is not None else 0, r["contribution"] or 0))
+    rows.sort(key=lambda r: (r["a_delta"] if r["a_delta"] is not None else 0, r["conc_rate"] or 0))
     return rows
 
 
-def _elite_overview(c: _ClassContext, baseline: dict, targets: dict | None) -> dict:
-    """Leader one-pager numbers: 前N名 / A1 counts vs last time and the class target, tier counts, subjects."""
+def _elite_overview(c: _ClassContext, baseline: dict, targets: dict | None, bands: _RankBands) -> dict:
+    """Leader one-pager numbers: 前170 / 前320 counts vs last time and the class targets, band counts, subjects."""
     base = baseline.get("exam")
     prev = [s for s in base[1]["students"] if s.get("eligible") and s["class"] == c.cls] if base else None
     curr = c.curr_cls_active
-    targets = targets or {}
-    rank_line = int(targets.get("rank_line") or 170)
-    cls_target = (targets.get("classes") or {}).get(c.cls) or {}
-    top_tier = c.tiers[0] if c.tiers else None
+    cls_target = ((targets or {}).get("classes") or {}).get(c.cls) or {}
 
-    def in_line(s):
-        return s.get("rank") is not None and s["rank"] <= rank_line
+    def line_target(line, target):
+        return _count_target(_count(curr, lambda s: bands.within(s, line)), _count(prev, lambda s: bands.within(s, line)), target)
 
     return {
         "targets": {
-            "rank_line": rank_line,
-            "top": _count_target(_count(curr, in_line), _count(prev, in_line), cls_target.get("top")),
-            "a1_label": top_tier,
-            "a1": _count_target(_count(curr, lambda s: _total_level(s) == top_tier),
-                                _count(prev, lambda s: _total_level(s) == top_tier), cls_target.get("a1")),
+            "rank_line": bands.line1,
+            "rank_line2": bands.line2,
+            "score_lines": dict(bands.score_lines),
+            "top": line_target(bands.line1, cls_target.get("top")),
+            "top2": line_target(bands.line2, cls_target.get("top2")),
         },
-        "tier_counts": _overview_tier_counts(c, curr, prev),
-        "subjects": _overview_subjects(c, curr, prev, base[1]["subjects"] if base else []),
+        "tier_counts": _overview_band_counts(bands, curr, prev),
+        "subjects": _overview_subjects(c, bands, curr, prev, base[1]["subjects"] if base else []),
     }
 
 
 def _elite_tracking(c: _ClassContext, baseline: dict, key_ids: set[str] | None = None, targets: dict | None = None) -> dict:
-    """优生追踪 (leader view): this exam's total-score A tiers plus last time's A-tier students who fell out —
-    headline, subject gaps per teacher, who to talk to, and the stable list."""
-    elite = list(c.a_tiers)
-    index = {label: i for i, label in enumerate(c.tiers)}
-    tiers = [{"label": t, "cum_pct": c.tier_cum_pct.get(t)} for t in elite]
+    """优生追踪 (leader view): this exam's 优生 (within the second rank line, 前320) plus last time's 优生 who fell
+    out — headline, subject gaps per teacher, who to talk to, and the stable list. Bands follow the cohort's
+    rank lines (班级目标), the same lines 重点人头 are chosen by; subjects keep their own A1/A2 grades."""
+    bands = _RankBands.from_targets(targets)
+    elite, index = bands.elite, bands.index
+    tiers = [{"label": label, "range": r, "line": line}
+             for label, r, line in zip(bands.labels, bands.ranges, (bands.line1, bands.line2))]
     base = baseline.get("exam")
     base_by_id = baseline["by_id"] if base is not None else {}
     trend_exams = c.grade_exams[: c.target_index + 1][-_ELITE_TREND_EXAMS:]
     trend_maps = [(info["name"], {s["id"]: s for s in ana["students"] if s.get("eligible")}) for info, ana, _ in trend_exams]
 
     key_ids = key_ids or set()
-    rows = [{**_elite_entry(c, cs, base_by_id, trend_maps, elite, index), "is_key": cs["id"] in key_ids}
+    rows = [{**_elite_entry(c, cs, base_by_id, trend_maps, bands), "is_key": cs["id"] in key_ids}
             for cs in c.curr_cls_active]
     elites = sorted((r for r in rows if r["curr_level"] in elite), key=lambda r: r["curr_rank"] or 10**9)
     dropped = sorted(
@@ -2465,8 +2551,8 @@ def _elite_tracking(c: _ClassContext, baseline: dict, key_ids: set[str] | None =
     count = Counter(r["curr_level"] for r in elites)
     prev_count = Counter(r["prev_level"] for r in rows if r["prev_level"] in elite)
     return {
-        "available": bool(elite),
-        "overview": _elite_overview(c, baseline, targets),
+        "available": True,
+        "overview": _elite_overview(c, baseline, targets, bands),
         "tiers": tiers,
         "compare_exam": baseline["info"],
         "trend_exams": [name for name, _ in trend_maps],
@@ -2477,12 +2563,12 @@ def _elite_tracking(c: _ClassContext, baseline: dict, key_ids: set[str] | None =
         "key_extra": sorted((r for r in rows if r["is_key"] and r["curr_level"] not in elite and r["prev_level"] not in elite),
                             key=lambda r: r["curr_rank"] or 10**9),
         "key_count": sum(1 for r in rows if r["is_key"]),
+        "potential_key": _potential_key(rows, trend_maps, bands),
         "focus": focus,
         "stable": stable,
         "subject_gaps": subject_gaps,
         "talk_threshold": talk_drop,
-        "share": {"count": len(elites), "participants": participants,
-                  "rate": _pct(len(elites), participants), "expected_pct": tiers[-1]["cum_pct"] if tiers else None},
+        "share": {"count": len(elites), "participants": participants, "rate": _pct(len(elites), participants)},
         "headline": _elite_headline(elites, dropped, groups, subject_gaps, base is not None, sum(prev_count.values()),
                                     len(focus) - len(dropped)),
         "summary": {

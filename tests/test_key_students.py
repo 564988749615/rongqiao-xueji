@@ -88,6 +88,7 @@ class KeyStudentServiceTests(LiveServerTestCase):
         self.assertEqual(len(self.call('/api/key-students?grade=%E5%88%9D2028%E5%B1%8A')['items']), 3)
 
     def test_key_students_enter_elite_tracking(self):
+        self.call('/api/class-targets', dict(grade='初2028届', rank_line=4, rank_line2=6, classes={}))  # 20-student grade
         self.call('/api/key-students', dict(grade='初2028届', items=[{'class': '02', 'name': '生15'}, {'class': '01', 'name': '生1'}]))
         t = self.call('/api/class-brief', dict(exam_id='k2', **{'class': '02'}))['elite_tracking']
         extra = {r['name']: r for r in t['key_extra']}

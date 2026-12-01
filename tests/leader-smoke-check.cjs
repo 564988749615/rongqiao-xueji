@@ -154,7 +154,7 @@ const exam2 = [
     await page.locator('[data-action="brief-section"][data-section="elite"]').click();
     await page.locator('.ep-page').first().waitFor();
     const eliteText = await page.locator('.ep-page').innerText();
-    for (const part of ['较上次优生与学科升降', '总分等级人数变化'])
+    for (const part of ['班主任：', '总分 A1 / A2 人数变化', '优生集中数', '总分档', 'A1+A2', '学科A1'])
       if (!eliteText.includes(part)) failures.push(`elite tab: missing ${part}`);
     for (const action of ['print-elite-current', 'print-elite-report']) {
       const [popup] = await Promise.all([
@@ -176,10 +176,14 @@ const exam2 = [
     await page.locator('.ep-page').first().waitFor();
     await page.locator('.ep-page').getByText('重点人头升降').waitFor();
     await page.locator('[data-action="elite-view"][data-view="teacher"]').click();
-    await page.locator('.ep-page').getByText('优生与重点人头（教师版）').waitFor();
-    // 班级目标: set the first class's 前N名 target and see it on the page.
+    await page.locator('[data-action="elite-view"][data-view="teacher"].active').waitFor();
+    // 班级目标: paste "班级 前170目标 前320目标" from Excel, it fills the table, save, and see it on the page.
     await page.locator('[data-action="open-class-targets"]').click();
-    await page.locator('[data-target-kind="top"]').first().fill('3');
+    const firstCls = await page.locator('[data-target-kind="top"]').first().getAttribute('data-target-class');
+    await page.locator('#class-targets-text').fill(`${firstCls}\t3\t5`);
+    await page.locator('[data-action="paste-class-targets"]').click();
+    if ((await page.locator('[data-target-kind="top2"]').first().inputValue()) !== '5')
+      failures.push('class targets: pasted 前320 target not filled');
     await page.locator('[data-action="save-class-targets"]').click();
     await page.locator('.ep-target').first().getByText('目标').waitFor();
     console.log('PASS elite tracking tab and prints');

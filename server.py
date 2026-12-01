@@ -992,13 +992,30 @@ def _target_number(value, label: str):
     return number
 
 
+def _score_line(value, label: str):
+    if value in (None, ''):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f'{label}应为分数。') from exc
+    if isinstance(value, bool) or not 0 <= number <= 1000:
+        raise ValueError(f'{label}应在 0 至 1000 之间。')
+    return int(number) if number.is_integer() else number
+
+
 @route('POST', r'/api/class-targets')
 def post_class_targets(req):
-    """Save a cohort's class targets: {grade, rank_line, classes: {class: {top, a1}}} (blank = no target)."""
+    """Save a cohort's class targets: {grade, rank_line, rank_line2, score_lines?, classes: {class: {top, top2}}}
+    — headcount targets for 前rank_line / 前rank_line2 (blank = no target); score_lines {subject: score}
+    judge those subjects by score (体育 ≥ 49) instead of their A tiers (blank = back to A tiers)."""
     grade = _key_grade(req.payload)
-    rank_line = _target_number(req.payload.get('rank_line'), '名次线')
-    if not rank_line:
-        raise ValueError('名次线应为大于 0 的整数，例如 170。')
+    line1 = _target_number(req.payload.get('rank_line'), '第一条名次线')
+    line2 = _target_number(req.payload.get('rank_line2'), '第二条名次线')
+    if not line1 or not line2:
+        raise ValueError('名次线应为大于 0 的整数，例如 170 和 320。')
+    if line2 <= line1:
+        raise ValueError('第二条名次线应大于第一条，例如 170 和 320。')
     raw = req.payload.get('classes') or {}
     if not isinstance(raw, dict):
         raise ValueError('班级目标格式不正确。')
@@ -1006,9 +1023,19 @@ def post_class_targets(req):
     for cls, item in raw.items():
         cls = normalize_class(cls)
         if cls and isinstance(item, dict):
-            classes[cls] = {'top': _target_number(item.get('top'), f'{cls}班前{rank_line}名目标'),
-                            'a1': _target_number(item.get('a1'), f'{cls}班A1目标')}
-    store.set_class_targets(grade, {'rank_line': rank_line, 'classes': classes})
+            classes[cls] = {'top': _target_number(item.get('top'), f'{cls}班总分A1（前{line1}）目标'),
+                            'top2': _target_number(item.get('top2'), f'{cls}班A1+A2（前{line2}）目标')}
+    score_lines = store.get_class_targets(grade)['score_lines']
+    if 'score_lines' in req.payload:
+        raw_lines = req.payload.get('score_lines') or {}
+        if not isinstance(raw_lines, dict):
+            raise ValueError('学科分数线格式不正确。')
+        score_lines = {}
+        for sub, line in raw_lines.items():
+            line = _score_line(line, f'{sub}分数线')
+            if line is not None:
+                score_lines[str(sub)] = line
+    store.set_class_targets(grade, {'rank_line': line1, 'rank_line2': line2, 'score_lines': score_lines, 'classes': classes})
     invalidate_cache()
     return dict(grade=grade, **store.get_class_targets(grade))
 

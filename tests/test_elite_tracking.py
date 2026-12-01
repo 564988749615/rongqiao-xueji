@@ -1,8 +1,16 @@
-"""优生追踪：本次总分 A1/A2 学生 + 本次掉出 A1/A2 的上次优生，含名次进退与薄弱学科档位走势。"""
+"""优生追踪：本次前N2名（优生）+ 本次掉出的上次优生，含名次段进退与薄弱学科档位走势。
+总分 A1＝年级前160、A2＝161–320（，与重点人头、班级目标同口径）；这里 20 人的年级用前4 / 前6。"""
 from __future__ import annotations
 
 from tests.support import LiveServerTestCase
 from tests.test_brief_vs_prev import _make_exam, _row
+
+
+ELITE = ('A1', 'A2')
+
+
+def _lines(case, grade='初三', line1=4, line2=6):
+    case.call('/api/class-targets', dict(grade=grade, rank_line=line1, rank_line2=line2, classes={}))
 
 
 def _exam(eid, name, date, totals_by_idx):
@@ -16,6 +24,7 @@ def _exam(eid, name, date, totals_by_idx):
 class EliteTrackingTests(LiveServerTestCase):
     def setUp(self):
         super().setUp()
+        _lines(self)
         base = {i: (100 - i, 100 - i, 100 - i) for i in range(1, 21)}  # 生1 best … 生20 worst
         self.call('/api/exams', dict(dataset=_exam('e1', '一', '2026-09-20', base)))
         self.call('/api/exams', dict(dataset=_exam('e2', '二', '2026-10-20', base)))
@@ -28,14 +37,17 @@ class EliteTrackingTests(LiveServerTestCase):
     def test_members_are_current_a_tiers_plus_dropped(self):
         t = self.tracking
         self.assertTrue(t['available'])
-        self.assertEqual([x['label'] for x in t['tiers']], ['A1', 'A2'])
+        self.assertEqual([x['label'] for x in t['tiers']], list(ELITE))
         names = [x['name'] for x in t['elites']]
         self.assertIn('生20', names)
         self.assertNotIn('生1', names)
         self.assertEqual([x['name'] for x in t['dropped']], ['生1'])
         ranks = [x['curr_rank'] for x in t['elites']]
         self.assertEqual(ranks, sorted(ranks))
-        self.assertTrue(all(x['curr_level'] in ('A1', 'A2') for x in t['elites']))
+        self.assertTrue(all(x['curr_level'] in ELITE for x in t['elites']))
+        self.assertTrue(all(x['curr_rank'] <= 6 for x in t['elites']))
+        self.assertEqual(t['dropped'][0]['curr_level'], 'A档外')
+        self.assertEqual([x['range'] for x in t['tiers']], ['前4', '5–6'])
 
     def test_status_progress_and_weak_subject_trend(self):
         t = self.tracking
@@ -55,6 +67,7 @@ class EliteTrackingTests(LiveServerTestCase):
 
     def test_single_exam_has_no_comparison(self):
         rows = {i: (100 - i, 100 - i, 100 - i) for i in range(1, 11)}
+        _lines(self, '初2030届')
         self.call('/api/exams', dict(dataset={**_exam('x1', '单', '2026-11-20', rows), 'grade': '初2030届'}))
         t = self.call('/api/class-brief', dict(exam_id='x1', **{'class': '01'}))['elite_tracking']
         self.assertTrue(t['available'])
@@ -64,6 +77,7 @@ class EliteTrackingTests(LiveServerTestCase):
 
 class EliteDeclineVerdictTests(LiveServerTestCase):
     def test_declined_flag_groups_and_counts(self):
+        _lines(self)
         base = {i: (100 - i, 100 - i, 100 - i) for i in range(1, 21)}
         self.call('/api/exams', dict(dataset=_exam('e1', '一', '2026-10-20', base)))
         now = dict(base)
@@ -77,7 +91,7 @@ class EliteDeclineVerdictTests(LiveServerTestCase):
         self.assertEqual(by_name['生3']['change_text'], '进步1名')
         self.assertFalse(by_name['生1']['declined'])
         self.assertEqual(by_name['生1']['change_text'], '持平')
-        self.assertEqual([g['label'] for g in t['groups']], ['A1', 'A2'])
+        self.assertEqual([g['label'] for g in t['groups']], list(ELITE))
         for g in t['groups']:
             self.assertEqual(g['declined'] + g['held'] + g['new_in'], len(g['students']))
             self.assertTrue(all(r['curr_level'] == g['label'] for r in g['students']))
@@ -96,6 +110,7 @@ class LeaderViewTests(LiveServerTestCase):
 
     def setUp(self):
         super().setUp()
+        _lines(self)
         base = {i: (100 - i, 100 - i, 100 - i) for i in range(1, 21)}
         self.call('/api/exams', dict(dataset=_exam('e1', '一', '2026-10-20', base)))
         now = dict(base)
@@ -124,7 +139,7 @@ class LeaderViewTests(LiveServerTestCase):
         self.assertIn('生20', stable)
         thr = self.t['talk_threshold']
         for r in self.t['focus']:
-            if r['curr_level'] in ('A1', 'A2'):
+            if r['curr_level'] in ELITE:
                 self.assertTrue(r['declined'])
                 self.assertTrue(r['change_text'].startswith('降档') or -r['rank_change'] >= thr)
         small = [r for r in self.t['stable'] if r['declined']]
@@ -136,5 +151,45 @@ class LeaderViewTests(LiveServerTestCase):
         self.assertIn('掉出 1 人', h)
         self.assertIn('拖后腿学科', h)
         share = self.t['share']
-        self.assertEqual(share['expected_pct'], 30)
         self.assertEqual(share['count'], len(self.t['elites']))
+
+
+class DefaultRankLinesTests(LiveServerTestCase):
+    def test_bands_default_to_160_320_and_pe_49(self):
+        from class_brief import _RankBands
+        b = _RankBands.from_targets(None)
+        self.assertEqual(b.labels, ['A1', 'A2', 'A档外'])
+        self.assertEqual(b.ranges, ['前160', '161–320', '320名后'])
+        self.assertEqual([b.of({'rank': r}) for r in (1, 160, 161, 320, 321, None)],
+                         ['A1', 'A1', 'A2', 'A2', 'A档外', None])
+        self.assertEqual(b.score_line('体育'), 49)
+        self.assertTrue(b.subject_ok({'scores': {'体育': 49}}, '体育', set()))
+        self.assertFalse(b.subject_ok({'scores': {'体育': 48.5}}, '体育', {'A1'}))
+        self.assertTrue(b.subject_ok({'levels': {'数学': 'A1'}}, '数学', {'A1'}))
+        self.assertEqual(_RankBands.from_targets({'rank_line': 200}).line2, 320)
+        self.assertEqual(_RankBands.from_targets({'rank_line': 400}).line2, 401)
+
+
+class PotentialKeyTests(LiveServerTestCase):
+    """潜在重点人头: off the key list, ranked inside A2 or ≤ 50 places below it in every recent exam (≥ 2)."""
+
+    def test_around_a2_every_time_and_not_on_the_key_list(self):
+        from class_brief import _potential_key, _RankBands
+        bands = _RankBands.from_targets(None)  # A1 = 前160, A2 = 161–320, margin to 370
+        ranks = {
+            'steady_a2': (200, 300),
+            'just_below': (345, 370),  # within 50 below the A2 line both times
+            'too_far': (300, 371),  # one exam more than 50 below
+            'was_a1': (160, 250),  # A1 once — already a top student
+            'on_key_list': (250, 260),
+            'one_exam': (None, 250),  # needs at least two ranked exams
+        }
+        trend_maps = [
+            (name, {sid: {'rank': rk[i]} for sid, rk in ranks.items() if rk[i] is not None})
+            for i, name in enumerate(['上次', '本次'])
+        ]
+        rows = [{'id': sid, 'name': sid, 'is_key': sid == 'on_key_list', 'curr_rank': rk[1]} for sid, rk in ranks.items()]
+        got = _potential_key(rows, trend_maps, bands)
+        self.assertEqual([r['id'] for r in got], ['steady_a2', 'just_below'])
+        self.assertEqual([h['level'] for h in got[1]['history']], ['A档外', 'A档外'])
+        self.assertEqual([h['exam'] for h in got[0]['history']], ['上次', '本次'])

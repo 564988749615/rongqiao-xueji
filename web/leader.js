@@ -2916,6 +2916,25 @@
       const classes = S.analysis?.classes || S.brief?.meta?.classes || [];
       openDrawer('班级目标', data.grade, window.LeaderElite.targetsDrawerHTML(data, classes), 'class-targets');
     },
+    'paste-class-targets': async () => {
+      const parsed = window.LeaderElite.parseTargetsText($('class-targets-text')?.value);
+      const box = $('class-targets-error');
+      let filled = 0;
+      Object.entries(parsed).forEach(([cls, x]) => {
+        ['top', 'top2'].forEach(kind => {
+          const input = document.querySelector(`[data-target-class="${cls}"][data-target-kind="${kind}"]`);
+          if (input && x[kind] != null) {
+            input.value = x[kind];
+            filled++;
+          }
+        });
+      });
+      if (box) {
+        box.textContent = filled ? '' : '没有识别到目标。每行写“班级 目标1 目标2”，例如：01 18 26。';
+        box.hidden = Boolean(filled);
+      }
+      if (filled) Z.notice(`已填入 ${Object.keys(parsed).length} 个班的目标，检查无误后点“保存”。`);
+    },
     'save-class-targets': async () => {
       const classes = {};
       document.querySelectorAll('[data-target-class]').forEach(input => {
@@ -2927,6 +2946,8 @@
         await Z.api('/api/class-targets', {
           grade: S.keyGrade,
           rank_line: Number($('target-rank-line').value),
+          rank_line2: Number($('target-rank-line2').value),
+          score_lines: { 体育: $('target-pe-line').value === '' ? null : Number($('target-pe-line').value) },
           classes,
         });
       } catch (err) {

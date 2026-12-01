@@ -7,6 +7,7 @@ transaction; functions without it open and commit their own connection.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from types import MappingProxyType
 import json
 import os
 from pathlib import Path
@@ -615,13 +616,22 @@ def delete_key_students(grade: str, ids: Iterable[str] | None = None) -> int:
 # ---------------------------------------------------------------- 班级目标（按届别）
 
 CLASS_TARGETS_PREFIX = 'class_targets:'
-DEFAULT_RANK_LINE = 170
+DEFAULT_RANK_LINE = 160
+DEFAULT_RANK_LINE2 = 320
+DEFAULT_SCORE_LINES = MappingProxyType({'体育': 49})
 
 
 def get_class_targets(grade: str) -> dict:
-    """{rank_line, classes: {class: {top, a1}}} for a cohort; rank_line defaults to 170 (前170名)."""
+    """{rank_line, rank_line2, score_lines, classes: {class: {top, top2}}} for a cohort: the two total-score rank
+    lines (前160 / 前320 by default) that 重点人头, class targets and the 优生 page all use, and the subjects judged by
+    a score line instead of their A tiers (体育 ≥ 49 by default)."""
     value = get_setting(CLASS_TARGETS_PREFIX + normalize_grade(grade))
-    return {'rank_line': int(value.get('rank_line') or DEFAULT_RANK_LINE), 'classes': value.get('classes') or {}}
+    line1 = int(value.get('rank_line') or DEFAULT_RANK_LINE)
+    line2 = int(value.get('rank_line2') or max(DEFAULT_RANK_LINE2, line1 + 1))
+    score_lines = value.get('score_lines')
+    return {'rank_line': line1, 'rank_line2': line2,
+            'score_lines': dict(DEFAULT_SCORE_LINES) if score_lines is None else score_lines,
+            'classes': value.get('classes') or {}}
 
 
 def set_class_targets(grade: str, value: dict, *, updated_at: str | None = None) -> None:
